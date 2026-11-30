@@ -568,8 +568,9 @@ components:
               allOf:
                 - $ref: "#/components/schemas/DestinationSection"
               description: >
-                "Just outside …": four locations within 25 km of `centre` that are not in the city, closest
-                first, each with `metaData.distance`. Also absent, without the brief cache, when the city has no
+                "Just outside …": four locations within 25 km of `centre` that lie in another city, closest
+                first, each with `metaData.distance`. Locations without a known city (`cityId`) are left out, since
+                most locations saved before the destination ids existed have none and many of them are in the city. Also absent, without the brief cache, when the city has no
                 locations, since there is no centre to measure from.
 
     DestinationChild:
