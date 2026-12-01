@@ -10962,7 +10962,7 @@ components:
             - $ref: "#/components/schemas/MultiLanguageField"
             - type: "null"
         parents:
-          description: "The rows above this one, from the country down to the direct parent: country and region for a city, the country for a region or custom destination, empty for a country. Each has its id and names only. A city-state such as Berlin is stored once as a region, so it has only its country."
+          description: "The rows above this one, from the country down to the direct parent: country and region for a city, the country for a region or custom destination, empty for a country. Each has its id and names only. A city-state such as Berlin or Hamburg can have a region row and a city row with the same OSM id: the city row is created when a location there is saved with the city id (equal to the region id) and usable city names, and then has country and region as parents like any other city. Without that, for example in data stored before this change, there is only the region row."
           type: "array"
           items:
             $ref: "#/components/schemas/RetrieveDestinationParentResponse"
