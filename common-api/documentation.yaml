@@ -6703,6 +6703,39 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewReplyResponse"
+  /v1/agent/me:
+    get:
+      description: "GET /v1/agent/me <br> Returns the AI agent's name, the tools it may\
+        \ use and whether writes are on, globally and for the given skill (the kill switch).\
+        \ Reached only through the agent API gateway, which checks AgentCore's Cognito\
+        \ token; the main gateway refuses /v1/agent/ paths with 403. AgentCore exposes it as\
+        \ the MCP tool agent_check (agent-api/src/main/resources/openapi/agent-api.yaml)."
+      summary: "Retrieve Agent"
+      parameters:
+        - name: "skill"
+          in: "query"
+          required: false
+          description: "The skill that starts the run; at most 100 lowercase letters,\
+            \ digits and hyphens."
+          schema:
+            type: "string"
+            maxLength: 100
+            pattern: "^[a-z0-9-]+$"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrieveAgentResponse"
+        "400":
+          description: "Validation error - The skill name is malformed"
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ErrorMessage"
   /v1/media/status:
     get:
       description: "GET /v1/media/status <br> Returns the upload status and analysis\
@@ -10820,6 +10853,38 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
+    RetrieveAgentResponse:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        functions:
+          type: "array"
+          description: "Operation ids the agent may call; AgentCore exposes each as `agent-api___<operation id>`."
+          items:
+            type: "string"
+        writes:
+          $ref: "#/components/schemas/AgentWritesResponse"
+      required:
+        - "name"
+        - "functions"
+        - "writes"
+    AgentWritesResponse:
+      type: "object"
+      properties:
+        isEnabled:
+          type: "boolean"
+        disabledSkills:
+          type: "array"
+          items:
+            type: "string"
+        isEnabledForSkill:
+          type: "boolean"
+          nullable: true
+          description: "Whether the given skill may write; null when no skill was given."
+      required:
+        - "isEnabled"
+        - "disabledSkills"
     # ==================== DESTINATIONS SCHEMAS ====================
     DestinationLevel:
       type: "string"
