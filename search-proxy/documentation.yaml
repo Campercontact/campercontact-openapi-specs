@@ -531,7 +531,8 @@ paths:
           name: sitecode
           schema:
             type: string
-          description: The sitecode of the location to preview
+            pattern: '^[0-9]+$'
+          description: The sitecode of the location to preview (digits only)
         - in: query
           name: lat
           schema:
@@ -557,7 +558,7 @@ paths:
                   - $ref: '#/components/schemas/PreviewResponse'
                   - $ref: '#/components/schemas/GeoLocationPreviewResponse'
         '400':
-          description: Invalid input - either poi_id, sitecode, or both lat and lon must be provided
+          description: Invalid input - either poi_id, sitecode, or both lat and lon must be provided, and sitecode must be a number
         '404':
           description: Location not found (POI mode only)
 
