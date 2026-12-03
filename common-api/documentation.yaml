@@ -8265,7 +8265,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /v1/webhooks/preload-geo-data:
     post:
-      description: "POST /v1/webhooks/preload-geo-data <br> Called by the EventBridge Pipe for each message on the preload-geo-data SQS queue. In parallel: fetches and stores the nearby POIs of the location unless the stored ones were fetched less than 500 m from where it is now (skipped entirely for reason map_image_backfill), and renders the location's map image with Magic Lane and stores it in the photo bucket under media/maps/{style}/{icon}/{locationId}/{latE5}_{lonE5}.webp (coordinates in whole 1e-5 degree units, so the name has no dots; a moved location, a changed style or a changed pin gets a new key). <br> Basic auth with the credentials in the common-api-preload-geo-data-webhook-credentials secret. Must answer within 5 seconds."
+      description: "POST /v1/webhooks/preload-geo-data <br> Called by the EventBridge Pipe for each message on the preload-geo-data SQS queue. In parallel: fetches and stores the nearby POIs of the location unless the stored ones were fetched less than 500 m from where it is now (skipped entirely for reason map_image_backfill), and renders the location's map image with Magic Lane and stores it in the photo bucket under media/maps/{style}/{icon}/{size}/{locationId}/{latE5}_{lonE5}.webp (coordinates in whole 1e-5 degree units, so the name has no dots; a moved location, a changed style or a changed pin or pin size gets a new key). <br> Basic auth with the credentials in the common-api-preload-geo-data-webhook-credentials secret. Must answer within 5 seconds."
       requestBody:
         content:
           application/json:
@@ -14785,7 +14785,7 @@ components:
         mapPhotoUrl:
           type: "string"
           nullable: true
-          description: "URL of the location's stored map image (Magic Lane render, 1280x800 WebP, centred on the location with the Campercontact pin for its type on it) on the images host, served through the image scaler at width 1250. The path holds the map style, the pin, the location id and its coordinates in whole 1e-5 degree units, so the URL changes when the location moves or its map style or pin changes. Null when the location has no coordinates. The image is rendered when the location is created or moved and by the backfill; until it exists in the bucket, the URL is a Google Static Maps image (640x400 at scale 2, zoom 14, centred on the location with a marker) instead."
+          description: "URL of the location's stored map image (Magic Lane render, 1280x800 WebP, centred on the location with the Campercontact pin for its type on it) on the images host, served through the image scaler at width 1250. The path holds the map style, the pin and its size, the location id and its coordinates in whole 1e-5 degree units, so the URL changes when the location moves or its map style or pin changes. Null when the location has no coordinates. The image is rendered when the location is created or moved and by the backfill; until it exists in the bucket, the URL is a Google Static Maps image (640x400 at scale 2, zoom 14, centred on the location with a marker) instead."
         nearbyPois:
           nullable: true
           $ref: "#/components/schemas/NearbyPoisResponse"
