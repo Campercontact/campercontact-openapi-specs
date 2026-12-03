@@ -6649,6 +6649,61 @@ paths:
             '*/*':
               schema:
                 $ref: "#/components/schemas/ReviewsResponse"
+  /v1/reviews/statistics/monthly-ratings:
+    get:
+      summary: "Get Monthly Rating Statistics"
+      description: "Review count per star rating for each month of a year, for one\
+        \ location. Called by the statistics-proxy Lambda; requires the review statistics\
+        \ API key as a bearer token. <br> Counts live reviews only: soft-deleted reviews,\
+        \ replies and ratings outside 1 to 5 are left out. A review counts in the month\
+        \ it was created, in UTC. <br> A sitecode without reviews, known or not, yields\
+        \ twelve months of zeros."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "sitecode"
+          in: "query"
+          required: true
+          description: "The sitecode of the location."
+          schema:
+            type: "string"
+        - name: "year"
+          in: "query"
+          required: true
+          description: "The calendar year, between 2000 and 2100."
+          schema:
+            type: "integer"
+            format: "int32"
+            minimum: 2000
+            maximum: 2100
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrieveMonthlyRatingStatisticsResponse"
+        "400":
+          description: "Bad Request: sitecode or year is missing or invalid"
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ErrorMessage"
+        "401":
+          description: "Unauthorized: the bearer token is missing or is not the review\
+            \ statistics API key"
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "500":
+          description: "Internal Server Error"
+          content:
+            text/plain:
+              schema:
+                type: "string"
   /v1/reviews/reply/{reviewId}:
     get:
       description: "Get a reply for a specific review by its ID. Returns 200 if a reply exists, 404 if not found."
@@ -13563,6 +13618,45 @@ components:
         - "user"
         - "created"
         - "modified"
+    RetrieveMonthlyRatingStatisticsResponse:
+      type: "object"
+      properties:
+        months:
+          type: "array"
+          description: "Always twelve entries, January to December."
+          items:
+            $ref: "#/components/schemas/MonthlyRatingStatisticsResponse"
+      required:
+        - "months"
+    MonthlyRatingStatisticsResponse:
+      type: "object"
+      properties:
+        month:
+          type: "integer"
+          format: "int32"
+          description: "Month number, 1 to 12."
+        oneStar:
+          type: "integer"
+          format: "int64"
+        twoStar:
+          type: "integer"
+          format: "int64"
+        threeStar:
+          type: "integer"
+          format: "int64"
+        fourStar:
+          type: "integer"
+          format: "int64"
+        fiveStar:
+          type: "integer"
+          format: "int64"
+      required:
+        - "month"
+        - "oneStar"
+        - "twoStar"
+        - "threeStar"
+        - "fourStar"
+        - "fiveStar"
     RetrieveMyReviewsResponse:
       type: "object"
       properties:
