@@ -858,7 +858,13 @@ components:
     filter.toDate:
       name: toDate
       in: query
-      description: Check-out date for availability filtering. Must use ISO format `YYYY-MM-DD` and be after `fromDate`.
+      description: >-
+        Check-out date for availability filtering. Must use ISO format `YYYY-MM-DD` and be after `fromDate`.
+        With `fromDate`, only locations whose opening periods cover the checked days of the stay are
+        returned. For a stay of up to 31 days that is every day from `fromDate` through `toDate`. For a
+        longer stay, the first 31 days are checked daily, then one day a week and `toDate`, so a location
+        closed only between those sampled days can still be returned. Opening periods have no year, so
+        29 February is checked as 28 February.
       schema:
         type: string
         format: date
