@@ -13977,6 +13977,7 @@ components:
         media:
           type: "array"
           nullable: true
+          description: "New order of the location's media. Ids that are not linked to this location are ignored."
           items:
             $ref: "#/components/schemas/MediaRequest"
     RentalUnitResponse:
