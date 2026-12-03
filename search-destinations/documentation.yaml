@@ -445,8 +445,10 @@ components:
               allOf:
                 - $ref: "#/components/schemas/DestinationSection"
               description: >
-                "All N camper locations": the first six in the relevance order of `/find`; `total` is N, for
-                "Show all N" to `/find`.
+                "All N camper locations": the first six in the relevance order of `/find`, leaving out the
+                locations in `top`; `total` is N, top spots included, for "Show all N" to `/find`. Because `top`
+                follows the `seed`, so do the cards here. `items` is empty while `total` is not when every location
+                of the region is a top spot.
             bookable:
               allOf:
                 - $ref: "#/components/schemas/DestinationSection"
