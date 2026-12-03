@@ -2,7 +2,7 @@ openapi: 3.0.1
 info:
   title: Camper Contact Statistics API
   description: >
-    B2B statistics dashboard API. Aggregates data from Techonomy, Elasticsearch, and Common API.
+    B2B statistics dashboard API. Aggregates data from Techonomy and Common API.
     All endpoints require a valid JWT Bearer token. Authorization is enforced per location and statistic type
     via the Common API.
   version: 2.0.0
@@ -371,14 +371,10 @@ paths:
       summary: Get Monthly Rating Overview
       description: >
         Fetches per-month, per-star rating distribution for a location in a given year.
-        Data is sourced from Elasticsearch (poi-reviews-nl index).
+        Data is sourced from Common API. Deleted reviews and replies do not count; a review counts in the
+        month it was created (UTC).
       parameters:
-        - name: poiId
-          in: query
-          required: true
-          description: The POI (point of interest) identifier.
-          schema:
-            type: string
+        - $ref: '#/components/parameters/sitecode'
         - $ref: '#/components/parameters/year'
       responses:
         '200':
