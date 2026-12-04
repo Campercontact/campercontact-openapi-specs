@@ -7836,6 +7836,29 @@ paths:
                 type: "array"
                 items:
                   $ref: "#/components/schemas/TempUserProfileResponse"
+  /v1/userprofile/staff:
+    get:
+      description: "GET /v1/userprofile/staff <br> Lists every user whose account roles include at least\
+        \ one of ADMIN, CUSTOMER_SERVICE, MODERATOR or MODERATOR_CHIEF, excluding users with status\
+        \ `deleted`, sorted by email ascending. <br> Requires the user to be authenticated as an administrator."
+      responses:
+        "403":
+          description: "Forbidden: the caller is not authenticated or not an admin."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+              examples:
+                Example#1:
+                  value: "Forbidden"
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/StaffUserResponse"
   /v1/userprofile/search:
     get:
       description: "GET /v1/userprofile/search <br> Searches for users by email or username. <br>\
@@ -16546,6 +16569,26 @@ components:
           type: "string"
       required:
         - "firebaseId"
+    StaffUserResponse:
+      type: "object"
+      properties:
+        firebaseId:
+          type: "string"
+        email:
+          type: "string"
+        userName:
+          type: "string"
+          nullable: true
+          description: "Null when the user has no username."
+        accountRoles:
+          type: "array"
+          description: "All of the user's account roles except UNKNOWN."
+          items:
+            $ref: "#/components/schemas/AccountRole"
+      required:
+        - "firebaseId"
+        - "email"
+        - "accountRoles"
     UserProfileSearchResponse:
       type: "object"
       properties:
