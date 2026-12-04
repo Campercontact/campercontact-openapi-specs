@@ -295,6 +295,7 @@ paths:
         - $ref: '#/components/parameters/filter.terrain'
         - $ref: '#/components/parameters/filter.dogsAllowed'
         - $ref: '#/components/parameters/filter.campingBehaviourAllowed'
+        - $ref: '#/components/parameters/filter.adultsOnly'
         - $ref: '#/components/parameters/filter.nudityAllowed'
         - $ref: '#/components/parameters/filter.sitecodes'
         - $ref: '#/components/parameters/filter.persons'
@@ -340,6 +341,7 @@ paths:
         - $ref: '#/components/parameters/filter.terrain'
         - $ref: '#/components/parameters/filter.dogsAllowed'
         - $ref: '#/components/parameters/filter.campingBehaviourAllowed'
+        - $ref: '#/components/parameters/filter.adultsOnly'
         - $ref: '#/components/parameters/filter.nudityAllowed'
         - $ref: '#/components/parameters/filter.sitecodes'
         - $ref: '#/components/parameters/filter.persons'
@@ -410,6 +412,7 @@ paths:
         - $ref: '#/components/parameters/filter.terrain'
         - $ref: '#/components/parameters/filter.dogsAllowed'
         - $ref: '#/components/parameters/filter.campingBehaviourAllowed'
+        - $ref: '#/components/parameters/filter.adultsOnly'
         - $ref: '#/components/parameters/filter.nudityAllowed'
         - $ref: '#/components/parameters/filter.sitecodes'
       responses:
@@ -483,6 +486,7 @@ paths:
         - $ref: '#/components/parameters/filter.terrain'
         - $ref: '#/components/parameters/filter.dogsAllowed'
         - $ref: '#/components/parameters/filter.campingBehaviourAllowed'
+        - $ref: '#/components/parameters/filter.adultsOnly'
         - $ref: '#/components/parameters/filter.nudityAllowed'
         - $ref: '#/components/parameters/filter.sitecodes'
         - $ref: '#/components/parameters/sort.by'
@@ -929,6 +933,14 @@ components:
       name: campingBehaviourAllowed
       in: query
       description: Filter on locations where camping behaviour is allowed
+      schema:
+        type: boolean
+    filter.adultsOnly:
+      name: adultsOnly
+      in: query
+      description: >-
+        Filter on adults-only locations. `true` returns only locations marked adults-only;
+        `false` leaves them out (locations where it is unknown are kept).
       schema:
         type: boolean
     filter.nudityAllowed:
