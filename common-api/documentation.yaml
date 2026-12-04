@@ -14878,7 +14878,7 @@ components:
           items:
             $ref: "#/components/schemas/LocationPriceResponse"
         amenities:
-          description: "Amenity codes: dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities, playground, garbageContainer, dogsAllowed, campingBehaviour, nudism, wheelchairFriendly, rollsService, swimmingPool, bicycleRental, campfire, shopOrKiosk."
+          description: "Amenity codes: dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities, playground, garbageContainer, dogsAllowed, campingBehaviour, nudism, wheelchairFriendly, rollsService, swimmingPool, bicycleRental, campfire, shopOrKiosk, adultsOnly."
           type: "array"
           items:
             $ref: "#/components/schemas/Amenity"
@@ -15170,6 +15170,7 @@ components:
             - "bicycleRental"
             - "campfire"
             - "shopOrKiosk"
+            - "adultsOnly"
         priceStatus:
           type: "string"
           nullable: true
