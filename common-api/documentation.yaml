@@ -4950,7 +4950,7 @@ paths:
         \ minimum: 1.5 meters, maximum: 4.5 meters, and max 2 decimals <br> - **Motorhome\
         \ Width**: minimum: 1.5 meters, maximum: 3 meters, and max 2 decimals <br>\
         \ - **Motorhome Weight**: minimum: 500 kg, maximum: 18000 kg <br> - **Clearing\
-        \ a field**: send an explicit `null` for birth date, camper since, assembly\
+        \ a field**: send an explicit `null` for assembly\
         \ year, length, height, width or weight to remove the stored value; omitting\
         \ the key leaves it unchanged <br> - **aboutMe**: maxLength: 750 <br> Response:\
         \ <br> - 200 OK: Returns the updated user profile in the response body"
@@ -7163,9 +7163,9 @@ paths:
         \ meters, maximum: 4.5 meters, and max 2 decimals <br> - **Motorhome Width**:\
         \ minimum: 1.5 meters, maximum: 3 meters, and max 2 decimals <br> - **Motorhome\
         \ Weight**: minimum: 500 kg, maximum: 18000 kg <br>\
-        \ - **Clearing a field**: send an explicit `null` for birth date, camper since,\
-        \ assembly year, length, height, width or weight to remove the stored value;\
-        \ omitting the key leaves it unchanged <br> - **aboutMe**: maxLength: 750 <br> - **showJourneys**:\
+        \ - **Clearing a field**: send an explicit `null` for assembly year, length,\
+        \ height, width or weight to remove the stored value; omitting the key leaves\
+        \ it unchanged <br> - **aboutMe**: maxLength: 750 <br> - **showJourneys**:\
         \ boolean field indicating whether to display user's journeys (default: false)\
         \ <br> - **showNavigation**: boolean field indicating whether in-app navigation is\
         \ enabled for the user (default: false)\
@@ -7836,29 +7836,6 @@ paths:
                 type: "array"
                 items:
                   $ref: "#/components/schemas/TempUserProfileResponse"
-  /v1/userprofile/staff:
-    get:
-      description: "GET /v1/userprofile/staff <br> Lists every user whose account roles include at least\
-        \ one of ADMIN, CUSTOMER_SERVICE, MODERATOR or MODERATOR_CHIEF, excluding users with status\
-        \ `deleted`, sorted by email ascending. <br> Requires the user to be authenticated as an administrator."
-      responses:
-        "403":
-          description: "Forbidden: the caller is not authenticated or not an admin."
-          content:
-            text/plain:
-              schema:
-                type: "string"
-              examples:
-                Example#1:
-                  value: "Forbidden"
-        "200":
-          description: "OK"
-          content:
-            application/json:
-              schema:
-                type: "array"
-                items:
-                  $ref: "#/components/schemas/StaffUserResponse"
   /v1/userprofile/search:
     get:
       description: "GET /v1/userprofile/search <br> Searches for users by email or username. <br>\
@@ -14878,7 +14855,7 @@ components:
           items:
             $ref: "#/components/schemas/LocationPriceResponse"
         amenities:
-          description: "Amenity codes: dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities, playground, garbageContainer, dogsAllowed, campingBehaviour, nudism, wheelchairFriendly, rollsService, swimmingPool, bicycleRental, campfire, shopOrKiosk, adultsOnly."
+          description: "Amenity codes: dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities, playground, garbageContainer, dogsAllowed, campingBehaviour, nudism, wheelchairFriendly, rollsService, swimmingPool, bicycleRental, campfire, shopOrKiosk."
           type: "array"
           items:
             $ref: "#/components/schemas/Amenity"
@@ -15170,7 +15147,6 @@ components:
             - "bicycleRental"
             - "campfire"
             - "shopOrKiosk"
-            - "adultsOnly"
         priceStatus:
           type: "string"
           nullable: true
@@ -15961,11 +15937,9 @@ components:
           nullable: true
           $ref: "#/components/schemas/Gender"
         birthDate:
-          type:
-            - "string"
-            - "null"
+          type: "string"
           format: "date"
-          description: "Send `null` to remove the stored birth date; omit the key to leave it unchanged."
+          nullable: true
         country:
           type: "string"
           nullable: true
@@ -15976,12 +15950,9 @@ components:
           type: "string"
           nullable: true
         camperSince:
-          type:
-            - "integer"
-            - "null"
+          type: "integer"
           format: "int32"
-          description: "Year the user started camping, not later than the current year. Send `null` to remove\
-            \ the stored year; omit the key to leave it unchanged."
+          nullable: true
         travelGroup:
           nullable: true
           $ref: "#/components/schemas/TravelGroup"
@@ -16575,26 +16546,6 @@ components:
           type: "string"
       required:
         - "firebaseId"
-    StaffUserResponse:
-      type: "object"
-      properties:
-        firebaseId:
-          type: "string"
-        email:
-          type: "string"
-        userName:
-          type: "string"
-          nullable: true
-          description: "Null when the user has no username."
-        accountRoles:
-          type: "array"
-          description: "All of the user's account roles except UNKNOWN."
-          items:
-            $ref: "#/components/schemas/AccountRole"
-      required:
-        - "firebaseId"
-        - "email"
-        - "accountRoles"
     UserProfileSearchResponse:
       type: "object"
       properties:
