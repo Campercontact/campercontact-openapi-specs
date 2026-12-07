@@ -6758,6 +6758,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewReplyResponse"
+  /v1/agent/me:
+    get:
+      description: "GET /v1/agent/me <br> Returns the AI agent's name and the tools it\
+        \ may use, or 403 when the agent API is turned off (Parameter Store /common-api/feature/agent).\
+        \ Reached only through the agent API gateway, which checks AgentCore's Cognito\
+        \ token; the main gateway refuses /v1/agent/ paths with 403. AgentCore exposes it as\
+        \ the MCP tool agent_check (agent-api/src/main/resources/openapi/agent-api.yaml)."
+      summary: "Retrieve Agent"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrieveAgentResponse"
+        "403":
+          description: "Forbidden - The agent API is turned off (code 15001), or the request\
+            \ lacks the header x-campercontact-gateway: agent that only the agent gateway sets (code 15002)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/media/status:
     get:
       description: "GET /v1/media/status <br> Returns the upload status and analysis\
@@ -10970,6 +10992,19 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
+    RetrieveAgentResponse:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        functions:
+          type: "array"
+          description: "Operation ids the agent may call; AgentCore exposes each as `agent-api___<operation id>`."
+          items:
+            type: "string"
+      required:
+        - "name"
+        - "functions"
     # ==================== DESTINATIONS SCHEMAS ====================
     DestinationLevel:
       type: "string"
