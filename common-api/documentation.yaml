@@ -3229,18 +3229,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReviewV2"
   /v1/locations:
-    get:
-      description: "GET /v1/locations <br> Retrieves a list of all locations. <br>\
-        \ Response: <br> - 200 OK: A list of LocationResponse objects."
-      responses:
-        "200":
-          description: "OK"
-          content:
-            '*/*':
-              schema:
-                type: "array"
-                items:
-                  $ref: "#/components/schemas/LocationResponse"
     post:
       description: "POST /v1/locations <br> Adds a new location to the database. Requires\
         \ the user to be authenticated. <br> Request Body: <br> - CreateNewLocationRequest:\
@@ -4747,7 +4735,7 @@ paths:
                 type: "object"
   /v1/locations/{locationId}/audit-log:
     get:
-      description: "GET /v1/locations/{locationId}/audit-log <br> Retrieves the audit log entries for a location. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
+      description: "GET /v1/locations/{locationId}/audit-log <br> Retrieves the audit log entries for a location. Rows written by the agent show changedByUserName mcp_agent and carry runId, skill, startedBy and evidence. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
       parameters:
         - name: "locationId"
           in: "path"
@@ -12985,11 +12973,45 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/AuditDiffResponse"
+        runId:
+          type: "string"
+          nullable: true
+          description: "The agent run that wrote this row. Null for rows not written by the agent (changedByUserName is not mcp_agent) and for rows stored before agent runs were recorded."
+        skill:
+          type: "string"
+          nullable: true
+          description: "The skill that ran the agent. Null when runId is null or the run did not name a skill."
+        startedBy:
+          type: "string"
+          nullable: true
+          description: "Who started the agent run. Null when runId is null or the run did not name who started it."
+        evidence:
+          type: "object"
+          nullable: true
+          description: "Evidence per changed field, keyed by field path (e.g. contact.email). Null when runId is null; empty when the run sent no evidence."
+          additionalProperties:
+            $ref: "#/components/schemas/AuditFieldEvidenceResponse"
       required:
         - "changedByUserName"
         - "description"
         - "created"
         - "diffs"
+    AuditFieldEvidenceResponse:
+      type: "object"
+      properties:
+        sourceUrl:
+          type: "string"
+          nullable: true
+          description: "The page the value was taken from. Null when the agent sent none."
+        evidence:
+          type: "string"
+          nullable: true
+          description: "What the agent saw on the source. Null when the agent sent none."
+        confidence:
+          type: "number"
+          format: "double"
+          nullable: true
+          description: "Between 0 and 1. Null when the agent sent none."
     AuditDiffResponse:
       type: "object"
       description: "Represents a single change with before/after values"
