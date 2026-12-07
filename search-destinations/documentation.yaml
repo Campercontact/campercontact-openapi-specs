@@ -129,11 +129,12 @@ components:
       name: regionId
       in: query
       description: >
-        OSM id of a region page, type letter plus id. An unknown id answers 200 with zero figures; see
-        countryCode.
+        OSM id of a region page, type letter plus id, or the destination id (a UUID) of a custom region.
+        Matches the locations whose `regionId` is this id or whose `customRegionIds` holds it. An unknown id
+        answers 200 with zero figures; see countryCode.
       schema:
         type: string
-        pattern: '^[NWR]\d+$'
+        pattern: '^([NWR]\d+|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$'
         example: R47654
     destinationCityId:
       name: cityId
@@ -334,7 +335,7 @@ components:
           description: The level of the page; always `region` here.
         regionId:
           type: string
-          description: The region id of the request.
+          description: The region id of the request, an OSM id or a custom region's destination id.
           example: R47654
         stats:
           type: object
