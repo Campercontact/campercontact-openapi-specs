@@ -8367,6 +8367,32 @@ paths:
           description: "Unauthorized"
         "500":
           description: "The fetch or the render failed. The queue delivers the message again, and after 5 attempts moves it to the dead-letter queue."
+  /v1/webhooks/destination-map:
+    post:
+      description: "POST /v1/webhooks/destination-map <br> Called by the EventBridge Pipe for each message on the destination-map SQS queue, which the app fills (delayed 120 seconds) for the city and the region of a location that is created or moves. Renders the destination's map with Magic Lane when its frame or count markers differ from the stored map, as POST /v1/moderation/destinations/{id}/map does. <br> Basic auth with the credentials in the common-api-destination-map-webhook-credentials secret. Must answer within 5 seconds."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DestinationMapWebhookRequest"
+        required: true
+      responses:
+        "200":
+          description: "OK. The message is done, also when nothing changed or the destination no longer exists (outcome not_found)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationMapWebhookResponse"
+        "400":
+          description: "Bad Request: the destination id is not a UUID."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+        "500":
+          description: "Elasticsearch, Magic Lane or S3 failed. The queue delivers the message again, and after 5 attempts moves it to the dead-letter queue."
   /v1/webhooks/b2b-subscriptions/sync:
     post:
       description: "POST /v1/webhooks/b2b-subscriptions/sync <br> Syncs the Stripe\
@@ -9627,6 +9653,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/moderation/destinations/{id}/map:
+    post:
+      summary: "Render the map image of a destination now"
+      description: "POST /v1/moderation/destinations/{id}/map <br> Frames the visible locations of a region or city (the boundary of a custom destination) with 24 px padding at the largest whole zoom up to 14, renders the map with Magic Lane in the configured style with round green count badges drawn into the image (labels 1, 2, 3, 4, 5+, 10+, 15+, 25+, 50+): for a region one per city at the centroid of its locations (the 20 cities with the most locations, skipping a city within 48 px of a bigger one), for a city one per cluster of nearby locations, for a custom destination none (640x480 for regions and custom destinations, 320x320 for cities, at ratio 2, WebP) and stores it in the photo bucket under media/maps/{style}/destinations/{id}/{hash}.webp as a media row of display type destination_map, linked to the destination. The previous map row is removed and its image tagged replaced=true, so the bucket lifecycle rule expires it. When both the frame and the markers (with their counts) equal the stored map nothing is rendered (outcome unchanged); without visible locations the map is unlinked (no_locations); a country gets none (skipped_country). For checking renders by hand; POST /v1/webhooks/destination-map runs the same render when a location is created or moves. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      tags:
+        - Destinations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RenderDestinationMapResponse"
+        "400":
+          description: "Bad Request: the id is not a UUID."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "403":
+          description: "Forbidden: not logged in, or not a CC_LOCATION_ADMIN."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "404":
+          description: "Not Found: no destination with this id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "Internal Server Error: Elasticsearch, Magic Lane or S3 failed."
+          content:
+            text/plain:
+              schema:
+                type: "string"
   /v1/journeys:
     get:
       summary: "Get paginated public journeys"
@@ -10933,6 +11005,11 @@ components:
         heroPhotoUrl:
           type: ["string", "null"]
           description: "Where the hero image is served. Null when there is no hero."
+        map:
+          description: "The pre-rendered map of a region, city or custom destination, with the location pins drawn in. Null until one is rendered, and for a country."
+          oneOf:
+            - $ref: "#/components/schemas/LookupDestinationMapResponse"
+            - type: "null"
         intro:
           $ref: "#/components/schemas/MultiLanguageField"
         parents:
@@ -10955,6 +11032,50 @@ components:
         - "intro"
         - "parents"
         - "children"
+    LookupDestinationMapResponse:
+      type: "object"
+      required:
+        - url
+        - width
+        - height
+        - centre
+        - zoom
+        - pins
+        - markers
+      properties:
+        url:
+          type: "string"
+          description: "The image through the image scaler: width 1250 for the 1280 px region render, 710 for the 640 px city render."
+        width:
+          type: "integer"
+          description: "CSS pixels; the image is twice as wide."
+        height:
+          type: "integer"
+          description: "CSS pixels; the image is twice as high."
+        centre:
+          $ref: "#/components/schemas/LookupDestinationMapCentreResponse"
+        zoom:
+          type: "integer"
+          description: "A whole zoom level on the Google static map scale; with centre, the view the image shows."
+        pins:
+          type: "integer"
+          description: "How many count markers the image shows."
+        markers:
+          type: "string"
+          enum: ["cities", "clusters", "pins", "none"]
+          description: "What the markers stand for: cities (a marker with the location count of a city, labelled 1, 2, 3, 4, 5+, 10+, 15+, 25+ or 50+, at most 20; region maps), clusters (the same marker for nearby locations; city maps), none (custom destinations) or pins (a pin per location by type; maps rendered before count markers)."
+    LookupDestinationMapCentreResponse:
+      type: "object"
+      properties:
+        lat:
+          type: "number"
+          format: "double"
+        lon:
+          type: "number"
+          format: "double"
+      required:
+        - "lat"
+        - "lon"
     LookupDestinationParentResponse:
       type: "object"
       properties:
@@ -11018,6 +11139,67 @@ components:
         - "level"
         - "names"
         - "slugs"
+    RenderDestinationMapResponse:
+      type: "object"
+      required:
+        - outcome
+      properties:
+        outcome:
+          type: "string"
+          enum: ["rendered", "unchanged", "no_locations", "skipped_country"]
+        map:
+          description: "The map the destination is linked to after the render; null without one."
+          oneOf:
+            - $ref: "#/components/schemas/RenderDestinationMapImageResponse"
+            - type: "null"
+    RenderDestinationMapImageResponse:
+      type: "object"
+      required:
+        - mediaId
+        - url
+        - centre
+        - zoom
+        - width
+        - height
+        - pins
+        - markers
+      properties:
+        mediaId:
+          type: "string"
+          format: "uuid"
+        url:
+          type: "string"
+          description: "The image through the image scaler: width 1250 for the 1280 px region render, 710 for the 640 px city render."
+        centre:
+          $ref: "#/components/schemas/RenderDestinationMapCentreResponse"
+        zoom:
+          type: "integer"
+          description: "A whole zoom level on the Google static map scale."
+        width:
+          type: "integer"
+          description: "CSS pixels; the image is twice as wide."
+        height:
+          type: "integer"
+          description: "CSS pixels; the image is twice as high."
+        pins:
+          type: "integer"
+          description: "How many count markers the image shows."
+        markers:
+          type: "string"
+          enum: ["cities", "clusters", "pins", "none"]
+          description: "What the markers stand for: cities (a marker with the location count of a city, labelled 1, 2, 3, 4, 5+, 10+, 15+, 25+ or 50+, at most 20; region maps), clusters (the same marker for nearby locations; city maps), none (custom destinations) or pins (a pin per location by type; maps rendered before count markers)."
+    RenderDestinationMapCentreResponse:
+      type: "object"
+      properties:
+        lat:
+          type: "number"
+          format: "double"
+        lon:
+          type: "number"
+          format: "double"
+      required:
+        - "lat"
+        - "lon"
     RetrieveDestinationResponse:
       type: "object"
       properties:
@@ -14472,6 +14654,28 @@ components:
       required:
         - "locationId"
         - "reason"
+    DestinationMapWebhookRequest:
+      type: "object"
+      properties:
+        destinationId:
+          type: "string"
+          description: "The region, city or custom destination to render, as a UUID."
+        reason:
+          type: "string"
+          description: "Why the map was requested: location_created or location_moved. Informational."
+      required:
+        - "destinationId"
+    DestinationMapWebhookResponse:
+      type: "object"
+      properties:
+        destinationId:
+          type: "string"
+        outcome:
+          type: "string"
+          enum: ["rendered", "unchanged", "no_locations", "skipped_country", "not_found"]
+      required:
+        - "destinationId"
+        - "outcome"
     PreloadGeoDataResponse:
       type: "object"
       properties:
