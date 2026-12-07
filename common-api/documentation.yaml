@@ -9312,6 +9312,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/destinations/sitemap:
+    get:
+      summary: "List every destination with its website path per language, for the XML sitemap"
+      description: "GET /v1/destinations/sitemap?offset=&limit= <br> One page of every destination (country, region, city, custom) with its website path per language, for the website's XML sitemap and its hreflang alternates. Ordered by country code, then country, region, city, custom, then creation, so offsets stay stable while no destinations are added. Every destination is listed: the indexing state is not stored, so the website leaves out the noindex pages itself. A language is left out of permalinks when the destination or one of its ancestors has no slug in it; es is included, the website drops it while Spanish is not public. <br> Public, no login. Cached with the default GET headers (10 seconds)."
+      tags:
+        - Destinations
+      parameters:
+        - name: "offset"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int64"
+            default: 0
+            minimum: 0
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            default: 1000
+            minimum: 1
+            maximum: 5000
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDestinationSitemapPageResponse"
+        "400":
+          description: "Bad Request: offset is not a number of 0 or more, or limit is not a number from 1 to 5000 (validation errors, a bare ErrorMessage array)."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ErrorMessage"
   /v1/moderation/destinations:
     get:
       summary: "List destinations"
@@ -11410,6 +11448,50 @@ components:
         - "isShownOnCountryPage"
         - "created"
         - "modified"
+    ListDestinationSitemapResponse:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        level:
+          $ref: "#/components/schemas/DestinationLevel"
+        countryCode:
+          description: "Upper-case ISO 3166-1 alpha-2; the home country of a custom destination."
+          type: "string"
+        permalinks:
+          description: "Website path per language from the country down, such as /nederland/zeeland/vlissingen, without host or language prefix; the same shape as permalinks in LookupDestinationResponse."
+          $ref: "#/components/schemas/MultiLanguageField"
+        modified:
+          description: "When the destination row was last changed by a moderator or a sync. A change of locations on the page does not change it."
+          type: "string"
+          format: "date-time"
+      required:
+        - "id"
+        - "level"
+        - "countryCode"
+        - "permalinks"
+        - "modified"
+    ListDestinationSitemapPageResponse:
+      type: "object"
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ListDestinationSitemapResponse"
+        total:
+          type: "integer"
+          format: "int64"
+        offset:
+          type: "integer"
+          format: "int64"
+        limit:
+          type: "integer"
+      required:
+        - "items"
+        - "total"
+        - "offset"
+        - "limit"
     ListDestinationsResponse:
       type: "object"
       properties:
