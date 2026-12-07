@@ -4950,7 +4950,7 @@ paths:
         \ minimum: 1.5 meters, maximum: 4.5 meters, and max 2 decimals <br> - **Motorhome\
         \ Width**: minimum: 1.5 meters, maximum: 3 meters, and max 2 decimals <br>\
         \ - **Motorhome Weight**: minimum: 500 kg, maximum: 18000 kg <br> - **Clearing\
-        \ a field**: send an explicit `null` for assembly\
+        \ a field**: send an explicit `null` for birth date, camper since, assembly\
         \ year, length, height, width or weight to remove the stored value; omitting\
         \ the key leaves it unchanged <br> - **aboutMe**: maxLength: 750 <br> Response:\
         \ <br> - 200 OK: Returns the updated user profile in the response body"
@@ -7163,9 +7163,9 @@ paths:
         \ meters, maximum: 4.5 meters, and max 2 decimals <br> - **Motorhome Width**:\
         \ minimum: 1.5 meters, maximum: 3 meters, and max 2 decimals <br> - **Motorhome\
         \ Weight**: minimum: 500 kg, maximum: 18000 kg <br>\
-        \ - **Clearing a field**: send an explicit `null` for assembly year, length,\
-        \ height, width or weight to remove the stored value; omitting the key leaves\
-        \ it unchanged <br> - **aboutMe**: maxLength: 750 <br> - **showJourneys**:\
+        \ - **Clearing a field**: send an explicit `null` for birth date, camper since,\
+        \ assembly year, length, height, width or weight to remove the stored value;\
+        \ omitting the key leaves it unchanged <br> - **aboutMe**: maxLength: 750 <br> - **showJourneys**:\
         \ boolean field indicating whether to display user's journeys (default: false)\
         \ <br> - **showNavigation**: boolean field indicating whether in-app navigation is\
         \ enabled for the user (default: false)\
@@ -15961,9 +15961,11 @@ components:
           nullable: true
           $ref: "#/components/schemas/Gender"
         birthDate:
-          type: "string"
+          type:
+            - "string"
+            - "null"
           format: "date"
-          nullable: true
+          description: "Send `null` to remove the stored birth date; omit the key to leave it unchanged."
         country:
           type: "string"
           nullable: true
@@ -15974,9 +15976,12 @@ components:
           type: "string"
           nullable: true
         camperSince:
-          type: "integer"
+          type:
+            - "integer"
+            - "null"
           format: "int32"
-          nullable: true
+          description: "Year the user started camping, not later than the current year. Send `null` to remove\
+            \ the stored year; omit the key to leave it unchanged."
         travelGroup:
           nullable: true
           $ref: "#/components/schemas/TravelGroup"
