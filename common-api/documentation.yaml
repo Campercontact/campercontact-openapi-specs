@@ -6769,6 +6769,79 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/agent/locations/nearby:
+    get:
+      description: "GET /v1/agent/locations/nearby <br> Every location in the geolocation\
+        \ search index within the radius of the coordinates, in any status, nearest first, for\
+        \ the agent's duplicate check before it creates a location. Reached only through the\
+        \ agent API gateway. AgentCore exposes it as the MCP tool find_nearby_locations\
+        \ (agent-api/src/main/resources/openapi/agent-api.yaml)."
+      summary: "Find Nearby Locations"
+      parameters:
+        - name: "latitude"
+          in: "query"
+          required: true
+          description: "Latitude in decimal degrees, -90 to 90."
+          schema:
+            type: "number"
+            format: "double"
+            minimum: -90
+            maximum: 90
+        - name: "longitude"
+          in: "query"
+          required: true
+          description: "Longitude in decimal degrees, -180 to 180."
+          schema:
+            type: "number"
+            format: "double"
+            minimum: -180
+            maximum: 180
+        - name: "radius"
+          in: "query"
+          required: false
+          description: "Search radius in metres, a whole number from 1 to 5000. 500 when absent."
+          schema:
+            type: "integer"
+            format: "int32"
+            minimum: 1
+            maximum: 5000
+            default: 500
+        - name: "name"
+          in: "query"
+          required: false
+          description: "The candidate's name; when given, each result carries isNameMatch."
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FindNearbyLocationsResponse"
+        "400":
+          description: "Validation error - latitude or longitude missing, not a number or out\
+            \ of range, or radius not a whole number from 1 to 5000"
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: "Forbidden - The agent API is turned off (code 15001), or the request\
+            \ lacks the header x-campercontact-gateway: agent that only the agent gateway sets (code 15002)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: "Service Unavailable - The Elasticsearch search failed or its circuit\
+            \ breaker is open (code 15004)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/media/status:
     get:
       description: "GET /v1/media/status <br> Returns the upload status and analysis\
@@ -11039,6 +11112,48 @@ components:
       required:
         - "name"
         - "functions"
+    FindNearbyLocationsResponse:
+      type: "object"
+      properties:
+        locations:
+          type: "array"
+          description: "Nearest first; empty when nothing is within the radius."
+          items:
+            $ref: "#/components/schemas/NearbyLocation"
+      required:
+        - "locations"
+    NearbyLocation:
+      type: "object"
+      properties:
+        siteCode:
+          type: "integer"
+          format: "int32"
+        name:
+          type: "string"
+          nullable: true
+          description: "The indexed name, else the title. Null when the document has neither."
+        status:
+          type: "string"
+          nullable: true
+          description: "The indexed status code; the index stores in_progress as new and reviewing\
+            \ as active. Null when the document has no status."
+        type:
+          type: "string"
+          nullable: true
+          description: "The indexed poiType. Null when the document has none."
+        distanceMeters:
+          type: "integer"
+          format: "int64"
+          description: "Haversine distance from the requested coordinates in whole metres."
+        isNameMatch:
+          type: "boolean"
+          nullable: true
+          description: "Jaro-Winkler distance between the lower-cased names below 0.25, as in\
+            \ the duplicate check on new submissions. Null when no name was requested; false when\
+            \ the location has no name."
+      required:
+        - "siteCode"
+        - "distanceMeters"
     # ==================== DESTINATIONS SCHEMAS ====================
     DestinationLevel:
       type: "string"
