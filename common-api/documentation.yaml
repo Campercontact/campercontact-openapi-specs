@@ -3229,18 +3229,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/ReviewV2"
   /v1/locations:
-    get:
-      description: "GET /v1/locations <br> Retrieves a list of all locations. <br>\
-        \ Response: <br> - 200 OK: A list of LocationResponse objects."
-      responses:
-        "200":
-          description: "OK"
-          content:
-            '*/*':
-              schema:
-                type: "array"
-                items:
-                  $ref: "#/components/schemas/LocationResponse"
     post:
       description: "POST /v1/locations <br> Adds a new location to the database. Requires\
         \ the user to be authenticated. <br> Request Body: <br> - CreateNewLocationRequest:\
@@ -4747,7 +4735,7 @@ paths:
                 type: "object"
   /v1/locations/{locationId}/audit-log:
     get:
-      description: "GET /v1/locations/{locationId}/audit-log <br> Retrieves the audit log entries for a location. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
+      description: "GET /v1/locations/{locationId}/audit-log <br> Retrieves the audit log entries for a location. Rows written by the agent show changedByUserName mcp_agent and carry runId, skill, startedBy and evidence. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
       parameters:
         - name: "locationId"
           in: "path"
@@ -4950,7 +4938,7 @@ paths:
         \ minimum: 1.5 meters, maximum: 4.5 meters, and max 2 decimals <br> - **Motorhome\
         \ Width**: minimum: 1.5 meters, maximum: 3 meters, and max 2 decimals <br>\
         \ - **Motorhome Weight**: minimum: 500 kg, maximum: 18000 kg <br> - **Clearing\
-        \ a field**: send an explicit `null` for assembly\
+        \ a field**: send an explicit `null` for birth date, camper since, assembly\
         \ year, length, height, width or weight to remove the stored value; omitting\
         \ the key leaves it unchanged <br> - **aboutMe**: maxLength: 750 <br> Response:\
         \ <br> - 200 OK: Returns the updated user profile in the response body"
@@ -6758,6 +6746,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReviewReplyResponse"
+  /v1/agent/me:
+    get:
+      description: "GET /v1/agent/me <br> Returns the AI agent's name and the tools it\
+        \ may use, or 403 when the agent API is turned off (Parameter Store /common-api/feature/agent).\
+        \ Reached only through the agent API gateway, which checks AgentCore's Cognito\
+        \ token; the main gateway refuses /v1/agent/ paths with 403. AgentCore exposes it as\
+        \ the MCP tool agent_check (agent-api/src/main/resources/openapi/agent-api.yaml)."
+      summary: "Retrieve Agent"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrieveAgentResponse"
+        "403":
+          description: "Forbidden - The agent API is turned off (code 15001), or the request\
+            \ lacks the header x-campercontact-gateway: agent that only the agent gateway sets (code 15002)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/media/status:
     get:
       description: "GET /v1/media/status <br> Returns the upload status and analysis\
@@ -7163,9 +7173,9 @@ paths:
         \ meters, maximum: 4.5 meters, and max 2 decimals <br> - **Motorhome Width**:\
         \ minimum: 1.5 meters, maximum: 3 meters, and max 2 decimals <br> - **Motorhome\
         \ Weight**: minimum: 500 kg, maximum: 18000 kg <br>\
-        \ - **Clearing a field**: send an explicit `null` for assembly year, length,\
-        \ height, width or weight to remove the stored value; omitting the key leaves\
-        \ it unchanged <br> - **aboutMe**: maxLength: 750 <br> - **showJourneys**:\
+        \ - **Clearing a field**: send an explicit `null` for birth date, camper since,\
+        \ assembly year, length, height, width or weight to remove the stored value;\
+        \ omitting the key leaves it unchanged <br> - **aboutMe**: maxLength: 750 <br> - **showJourneys**:\
         \ boolean field indicating whether to display user's journeys (default: false)\
         \ <br> - **showNavigation**: boolean field indicating whether in-app navigation is\
         \ enabled for the user (default: false)\
@@ -7836,6 +7846,29 @@ paths:
                 type: "array"
                 items:
                   $ref: "#/components/schemas/TempUserProfileResponse"
+  /v1/userprofile/staff:
+    get:
+      description: "GET /v1/userprofile/staff <br> Lists every user whose account roles include at least\
+        \ one of ADMIN, CUSTOMER_SERVICE, MODERATOR or MODERATOR_CHIEF, excluding users with status\
+        \ `deleted`, sorted by email ascending. <br> Requires the user to be authenticated as an administrator."
+      responses:
+        "403":
+          description: "Forbidden: the caller is not authenticated or not an admin."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+              examples:
+                Example#1:
+                  value: "Forbidden"
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/StaffUserResponse"
   /v1/userprofile/search:
     get:
       description: "GET /v1/userprofile/search <br> Searches for users by email or username. <br>\
@@ -8344,6 +8377,32 @@ paths:
           description: "Unauthorized"
         "500":
           description: "The fetch or the render failed. The queue delivers the message again, and after 5 attempts moves it to the dead-letter queue."
+  /v1/webhooks/destination-map:
+    post:
+      description: "POST /v1/webhooks/destination-map <br> Called by the EventBridge Pipe for each message on the destination-map SQS queue, which the app fills (delayed 120 seconds) for the city and the region of a location that is created or moves, and which the dashboard job Backfill destination maps fills, one message per second, with every region, city and custom destination whose map is missing or was rendered with another style or framing version. Renders the destination's map with Magic Lane when its frame or count markers differ from the stored map, as POST /v1/moderation/destinations/{id}/map does. <br> Basic auth with the credentials in the common-api-destination-map-webhook-credentials secret. Must answer within 5 seconds."
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DestinationMapWebhookRequest"
+        required: true
+      responses:
+        "200":
+          description: "OK. The message is done, also when nothing changed or the destination no longer exists (outcome not_found)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DestinationMapWebhookResponse"
+        "400":
+          description: "Bad Request: the destination id is not a UUID."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Unauthorized"
+        "500":
+          description: "Elasticsearch, Magic Lane or S3 failed. The queue delivers the message again, and after 5 attempts moves it to the dead-letter queue."
   /v1/webhooks/b2b-subscriptions/sync:
     post:
       description: "POST /v1/webhooks/b2b-subscriptions/sync <br> Syncs the Stripe\
@@ -9241,6 +9300,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/destinations/sitemap:
+    get:
+      summary: "List every destination with its website path per language, for the XML sitemap"
+      description: "GET /v1/destinations/sitemap?offset=&limit= <br> One page of every destination (country, region, city, custom) with its website path per language, for the website's XML sitemap and its hreflang alternates. Ordered by country code, then country, region, city, custom, then creation, so offsets stay stable while no destinations are added. Every destination is listed: the indexing state is not stored, so the website leaves out the noindex pages itself. A language is left out of permalinks when the destination or one of its ancestors has no slug in it; es is included, the website drops it while Spanish is not public. <br> Public, no login. Cached with the default GET headers (10 seconds)."
+      tags:
+        - Destinations
+      parameters:
+        - name: "offset"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int64"
+            default: 0
+            minimum: 0
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            default: 1000
+            minimum: 1
+            maximum: 5000
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListDestinationSitemapPageResponse"
+        "400":
+          description: "Bad Request: offset is not a number of 0 or more, or limit is not a number from 1 to 5000 (validation errors, a bare ErrorMessage array)."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ErrorMessage"
   /v1/moderation/destinations:
     get:
       summary: "List destinations"
@@ -9604,6 +9701,52 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/moderation/destinations/{id}/map:
+    post:
+      summary: "Render the map image of a destination now"
+      description: "POST /v1/moderation/destinations/{id}/map <br> Frames the visible locations of a region or city (the boundary of a custom destination) with 24 px padding at the largest whole zoom up to 14, renders the map with Magic Lane in the configured style with round green count badges drawn into the image (labels 1, 2, 3, 4, 5+, 10+, 15+, 25+, 50+): for a region one per city at the centroid of its locations (the 20 cities with the most locations, skipping a city within 48 px of a bigger one), for a city one per cluster of nearby locations, for a custom destination none (640x480 for regions and custom destinations, 320x320 for cities, at ratio 2, WebP) and stores it in the photo bucket under media/maps/{style}/destinations/{id}/{hash}.webp as a media row of display type destination_map, linked to the destination. The previous map row is removed and its image tagged replaced=true, so the bucket lifecycle rule expires it. When both the frame and the markers (with their counts) equal the stored map nothing is rendered (outcome unchanged); without visible locations the map is unlinked (no_locations); a country gets none (skipped_country). For checking renders by hand; POST /v1/webhooks/destination-map runs the same render when a location is created or moves, and for the dashboard backfill. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      tags:
+        - Destinations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RenderDestinationMapResponse"
+        "400":
+          description: "Bad Request: the id is not a UUID."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "403":
+          description: "Forbidden: not logged in, or not a CC_LOCATION_ADMIN."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "404":
+          description: "Not Found: no destination with this id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: "Internal Server Error: Elasticsearch, Magic Lane or S3 failed."
+          content:
+            text/plain:
+              schema:
+                type: "string"
   /v1/journeys:
     get:
       summary: "Get paginated public journeys"
@@ -10875,6 +11018,19 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
+    RetrieveAgentResponse:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        functions:
+          type: "array"
+          description: "Operation ids the agent may call; AgentCore exposes each as `agent-api___<operation id>`."
+          items:
+            type: "string"
+      required:
+        - "name"
+        - "functions"
     # ==================== DESTINATIONS SCHEMAS ====================
     DestinationLevel:
       type: "string"
@@ -10910,8 +11066,16 @@ components:
         heroPhotoUrl:
           type: ["string", "null"]
           description: "Where the hero image is served. Null when there is no hero."
+        map:
+          description: "The pre-rendered map of a region, city or custom destination, with the location pins drawn in. Null until one is rendered, and for a country."
+          oneOf:
+            - $ref: "#/components/schemas/LookupDestinationMapResponse"
+            - type: "null"
         intro:
           $ref: "#/components/schemas/MultiLanguageField"
+        rulesUrl:
+          type: ["string", "null"]
+          description: "The camper rules page of the destination's country in lang: the country's own link on a country page, the same link on every region, city and custom destination page of that country. Null when the country has no link in lang; there is no fallback to another language."
         parents:
           description: "From the country down to the direct parent, for \"Part of\" and breadcrumbs; empty for a country."
           type: "array"
@@ -10930,8 +11094,53 @@ components:
         - "slugs"
         - "permalinks"
         - "intro"
+        - "rulesUrl"
         - "parents"
         - "children"
+    LookupDestinationMapResponse:
+      type: "object"
+      required:
+        - url
+        - width
+        - height
+        - centre
+        - zoom
+        - pins
+        - markers
+      properties:
+        url:
+          type: "string"
+          description: "The image through the image scaler: width 1250 for the 1280 px region render, 710 for the 640 px city render."
+        width:
+          type: "integer"
+          description: "CSS pixels; the image is twice as wide."
+        height:
+          type: "integer"
+          description: "CSS pixels; the image is twice as high."
+        centre:
+          $ref: "#/components/schemas/LookupDestinationMapCentreResponse"
+        zoom:
+          type: "integer"
+          description: "A whole zoom level on the Google static map scale; with centre, the view the image shows."
+        pins:
+          type: "integer"
+          description: "How many count markers the image shows."
+        markers:
+          type: "string"
+          enum: ["cities", "clusters", "pins", "none"]
+          description: "What the markers stand for: cities (a marker with the location count of a city, labelled 1, 2, 3, 4, 5+, 10+, 15+, 25+ or 50+, at most 20; region maps), clusters (the same marker for nearby locations; city maps), none (custom destinations) or pins (a pin per location by type; maps rendered before count markers)."
+    LookupDestinationMapCentreResponse:
+      type: "object"
+      properties:
+        lat:
+          type: "number"
+          format: "double"
+        lon:
+          type: "number"
+          format: "double"
+      required:
+        - "lat"
+        - "lon"
     LookupDestinationParentResponse:
       type: "object"
       properties:
@@ -10995,6 +11204,67 @@ components:
         - "level"
         - "names"
         - "slugs"
+    RenderDestinationMapResponse:
+      type: "object"
+      required:
+        - outcome
+      properties:
+        outcome:
+          type: "string"
+          enum: ["rendered", "unchanged", "no_locations", "skipped_country"]
+        map:
+          description: "The map the destination is linked to after the render; null without one."
+          oneOf:
+            - $ref: "#/components/schemas/RenderDestinationMapImageResponse"
+            - type: "null"
+    RenderDestinationMapImageResponse:
+      type: "object"
+      required:
+        - mediaId
+        - url
+        - centre
+        - zoom
+        - width
+        - height
+        - pins
+        - markers
+      properties:
+        mediaId:
+          type: "string"
+          format: "uuid"
+        url:
+          type: "string"
+          description: "The image through the image scaler: width 1250 for the 1280 px region render, 710 for the 640 px city render."
+        centre:
+          $ref: "#/components/schemas/RenderDestinationMapCentreResponse"
+        zoom:
+          type: "integer"
+          description: "A whole zoom level on the Google static map scale."
+        width:
+          type: "integer"
+          description: "CSS pixels; the image is twice as wide."
+        height:
+          type: "integer"
+          description: "CSS pixels; the image is twice as high."
+        pins:
+          type: "integer"
+          description: "How many count markers the image shows."
+        markers:
+          type: "string"
+          enum: ["cities", "clusters", "pins", "none"]
+          description: "What the markers stand for: cities (a marker with the location count of a city, labelled 1, 2, 3, 4, 5+, 10+, 15+, 25+ or 50+, at most 20; region maps), clusters (the same marker for nearby locations; city maps), none (custom destinations) or pins (a pin per location by type; maps rendered before count markers)."
+    RenderDestinationMapCentreResponse:
+      type: "object"
+      properties:
+        lat:
+          type: "number"
+          format: "double"
+        lon:
+          type: "number"
+          format: "double"
+      required:
+        - "lat"
+        - "lon"
     RetrieveDestinationResponse:
       type: "object"
       properties:
@@ -11048,6 +11318,10 @@ components:
         isShownOnCountryPage:
           type: "boolean"
           description: "Whether the country page lists this custom destination. Always false for official destinations."
+        rulesUrl:
+          description: "The camper rules link per language. On a country its own, editable with PUT. On a region, city or custom destination the link of its country, read-only: edit it on the country (the first of parents). Empty when the country has none."
+          allOf:
+            - $ref: "#/components/schemas/MultiLanguageField"
         created:
           type: "string"
           format: "date-time"
@@ -11062,6 +11336,7 @@ components:
         - "slugs"
         - "permalinks"
         - "parents"
+        - "rulesUrl"
         - "intro"
         - "isShownOnCountryPage"
         - "created"
@@ -11154,6 +11429,10 @@ components:
         isShownOnCountryPage:
           type: "boolean"
           description: "Whether the country page lists this custom destination. Always false for official destinations."
+        rulesUrl:
+          description: "The camper rules link per language, as GET returns it: on a country its own, after this update; on a region, city or custom destination the link of its country. Empty when the country has none."
+          allOf:
+            - $ref: "#/components/schemas/MultiLanguageField"
         created:
           type: "string"
           format: "date-time"
@@ -11162,6 +11441,7 @@ components:
           format: "date-time"
       required:
         - "id"
+        - "rulesUrl"
         - "level"
         - "countryCode"
         - "names"
@@ -11170,6 +11450,50 @@ components:
         - "isShownOnCountryPage"
         - "created"
         - "modified"
+    ListDestinationSitemapResponse:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        level:
+          $ref: "#/components/schemas/DestinationLevel"
+        countryCode:
+          description: "Upper-case ISO 3166-1 alpha-2; the home country of a custom destination."
+          type: "string"
+        permalinks:
+          description: "Website path per language from the country down, such as /nederland/zeeland/vlissingen, without host or language prefix; the same shape as permalinks in LookupDestinationResponse."
+          $ref: "#/components/schemas/MultiLanguageField"
+        modified:
+          description: "When the destination row was last changed by a moderator or a sync. A change of locations on the page does not change it."
+          type: "string"
+          format: "date-time"
+      required:
+        - "id"
+        - "level"
+        - "countryCode"
+        - "permalinks"
+        - "modified"
+    ListDestinationSitemapPageResponse:
+      type: "object"
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ListDestinationSitemapResponse"
+        total:
+          type: "integer"
+          format: "int64"
+        offset:
+          type: "integer"
+          format: "int64"
+        limit:
+          type: "integer"
+      required:
+        - "items"
+        - "total"
+        - "offset"
+        - "limit"
     ListDestinationsResponse:
       type: "object"
       properties:
@@ -11287,6 +11611,11 @@ components:
           type: ["string", "null"]
           format: "uuid"
           description: "The hero: the current one to keep it, a mediaId from request-upload to replace it, or null to remove it. The key is required."
+        rulesUrl:
+          description: "Optional. The camper rules link per language, countries only; keys must be nl, de, fr, es, en or it. Replaces the stored links as a whole when sent, so a language left out loses its link; left out or null keeps the stored links. Each value is an absolute URL of a page under https://www.campercontact.com/, at most 500 characters, without spaces (400 otherwise); a blank value clears that language, like leaving it out. Validation runs on every level: an invalid value answers 400 even for a region, city or custom destination. For a region, city or custom destination a valid value is accepted and ignored, never stored, so a form sent back as loaded saves."
+          oneOf:
+            - $ref: "#/components/schemas/MultiLanguageField"
+            - type: "null"
       required:
         - "intro"
         - "isShownOnCountryPage"
@@ -12663,11 +12992,45 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/AuditDiffResponse"
+        runId:
+          type: "string"
+          nullable: true
+          description: "The agent run that wrote this row. Null for rows not written by the agent (changedByUserName is not mcp_agent) and for rows stored before agent runs were recorded."
+        skill:
+          type: "string"
+          nullable: true
+          description: "The skill that ran the agent. Null when runId is null or the run did not name a skill."
+        startedBy:
+          type: "string"
+          nullable: true
+          description: "Who started the agent run. Null when runId is null or the run did not name who started it."
+        evidence:
+          type: "object"
+          nullable: true
+          description: "Evidence per changed field, keyed by field path (e.g. contact.email). Null when runId is null; empty when the run sent no evidence."
+          additionalProperties:
+            $ref: "#/components/schemas/AuditFieldEvidenceResponse"
       required:
         - "changedByUserName"
         - "description"
         - "created"
         - "diffs"
+    AuditFieldEvidenceResponse:
+      type: "object"
+      properties:
+        sourceUrl:
+          type: "string"
+          nullable: true
+          description: "The page the value was taken from. Null when the agent sent none."
+        evidence:
+          type: "string"
+          nullable: true
+          description: "What the agent saw on the source. Null when the agent sent none."
+        confidence:
+          type: "number"
+          format: "double"
+          nullable: true
+          description: "Between 0 and 1. Null when the agent sent none."
     AuditDiffResponse:
       type: "object"
       description: "Represents a single change with before/after values"
@@ -14449,6 +14812,28 @@ components:
       required:
         - "locationId"
         - "reason"
+    DestinationMapWebhookRequest:
+      type: "object"
+      properties:
+        destinationId:
+          type: "string"
+          description: "The region, city or custom destination to render, as a UUID."
+        reason:
+          type: "string"
+          description: "Why the map was requested: location_created, location_moved or backfill (the dashboard job Backfill destination maps). Informational."
+      required:
+        - "destinationId"
+    DestinationMapWebhookResponse:
+      type: "object"
+      properties:
+        destinationId:
+          type: "string"
+        outcome:
+          type: "string"
+          enum: ["rendered", "unchanged", "no_locations", "skipped_country", "not_found"]
+      required:
+        - "destinationId"
+        - "outcome"
     PreloadGeoDataResponse:
       type: "object"
       properties:
@@ -14855,7 +15240,7 @@ components:
           items:
             $ref: "#/components/schemas/LocationPriceResponse"
         amenities:
-          description: "Amenity codes: dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities, playground, garbageContainer, dogsAllowed, campingBehaviour, nudism, wheelchairFriendly, rollsService, swimmingPool, bicycleRental, campfire, shopOrKiosk."
+          description: "Amenity codes: dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities, playground, garbageContainer, dogsAllowed, campingBehaviour, nudism, wheelchairFriendly, rollsService, swimmingPool, bicycleRental, campfire, shopOrKiosk, adultsOnly."
           type: "array"
           items:
             $ref: "#/components/schemas/Amenity"
@@ -15147,6 +15532,7 @@ components:
             - "bicycleRental"
             - "campfire"
             - "shopOrKiosk"
+            - "adultsOnly"
         priceStatus:
           type: "string"
           nullable: true
@@ -15937,9 +16323,11 @@ components:
           nullable: true
           $ref: "#/components/schemas/Gender"
         birthDate:
-          type: "string"
+          type:
+            - "string"
+            - "null"
           format: "date"
-          nullable: true
+          description: "Send `null` to remove the stored birth date; omit the key to leave it unchanged."
         country:
           type: "string"
           nullable: true
@@ -15950,9 +16338,12 @@ components:
           type: "string"
           nullable: true
         camperSince:
-          type: "integer"
+          type:
+            - "integer"
+            - "null"
           format: "int32"
-          nullable: true
+          description: "Year the user started camping, not later than the current year. Send `null` to remove\
+            \ the stored year; omit the key to leave it unchanged."
         travelGroup:
           nullable: true
           $ref: "#/components/schemas/TravelGroup"
@@ -16546,6 +16937,26 @@ components:
           type: "string"
       required:
         - "firebaseId"
+    StaffUserResponse:
+      type: "object"
+      properties:
+        firebaseId:
+          type: "string"
+        email:
+          type: "string"
+        userName:
+          type: "string"
+          nullable: true
+          description: "Null when the user has no username."
+        accountRoles:
+          type: "array"
+          description: "All of the user's account roles except UNKNOWN."
+          items:
+            $ref: "#/components/schemas/AccountRole"
+      required:
+        - "firebaseId"
+        - "email"
+        - "accountRoles"
     UserProfileSearchResponse:
       type: "object"
       properties:
