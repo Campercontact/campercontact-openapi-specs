@@ -6842,6 +6842,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/agent/locations/{sitecode}:
+    get:
+      summary: "Retrieve Agent Location"
+      description: >-
+        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, status, type and subscription, its version
+        and whether the agent must leave it alone (handsOff). Send version as expectedVersion when editing. Skip the
+        location when handsOff.isBlocked is true.
+      parameters:
+        - name: sitecode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrieveAgentLocationResponse"
+        "400":
+          description: The site code is blank.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: >-
+            The agent API is turned off (code 15001), or the request did not come through the agent gateway
+            (code 15002).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No location has this site code (code 15005).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/media/status:
     get:
       description: "GET /v1/media/status <br> Returns the upload status and analysis\
@@ -11154,6 +11196,111 @@ components:
       required:
         - "siteCode"
         - "distanceMeters"
+    RetrieveAgentLocationResponse:
+      type: object
+      required: [siteCode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods]
+      properties:
+        siteCode:
+          type: string
+        id:
+          type: string
+          description: The location UUID.
+        version:
+          type: string
+          description: >-
+            SHA-256 (hex) of the location row in the audit snapshot's shape: location data, subscription type, type,
+            created and modified. Compare it only with another version; it does not match a stored audit row. It
+            changes after any write to the location row, including one that changes no value, and stays the same
+            otherwise. Photo changes do not change it.
+        handsOff:
+          $ref: "#/components/schemas/AgentHandsOff"
+        status:
+          type: string
+          nullable: true
+          description: "The location status, such as active or inactive. Null when the stored row has no status."
+        type:
+          type: string
+          description: "The location type, such as camperplace or camping."
+        subscriptionType:
+          type: string
+          enum: [free, bronze, basic, bookable, boost, silver, premium, ultimate]
+        isBookable:
+          type: boolean
+          description: True when a booking system is attached to the location.
+        isClaimed:
+          type: boolean
+          description: True when the subscription type shows the location as claimed.
+        terrain:
+          type: array
+          items:
+            type: string
+        contact:
+          $ref: "#/components/schemas/AgentLocationContact"
+        currency:
+          type: string
+          description: ISO 4217 code of the price periods' amounts; EUR when the location has none stored.
+        pricePeriods:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentPricePeriod"
+    AgentHandsOff:
+      type: object
+      required: [isBlocked, reasons]
+      properties:
+        isBlocked:
+          type: boolean
+          description: True when the agent must not edit this location; skip it.
+        reasons:
+          type: array
+          description: >-
+            BOOKABLE when a booking system is attached; SUBSCRIPTION when the subscription type is bookable, boost,
+            premium or ultimate. Empty when isBlocked is false.
+          items:
+            type: string
+            enum: [BOOKABLE, SUBSCRIPTION]
+    AgentLocationContact:
+      type: object
+      properties:
+        email:
+          type: string
+          nullable: true
+          description: Null when the location has no email address.
+        phone:
+          type: string
+          nullable: true
+          description: Null when the location has no phone number.
+        website:
+          type: string
+          nullable: true
+          description: Null when the location has no website.
+    AgentPricePeriod:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          $ref: "#/components/schemas/AgentDayOfYear"
+        to:
+          $ref: "#/components/schemas/AgentDayOfYear"
+        perNight:
+          type: number
+          format: double
+          nullable: true
+          description: Price per night in the location's currency. Null when unknown; 0 means free.
+        touristTax:
+          type: number
+          format: double
+          nullable: true
+          description: Tourist tax per night in the location's currency. Null when unknown; 0 means none.
+    AgentDayOfYear:
+      type: object
+      required: [month, day]
+      properties:
+        month:
+          type: integer
+          format: int32
+        day:
+          type: integer
+          format: int32
     # ==================== DESTINATIONS SCHEMAS ====================
     DestinationLevel:
       type: "string"
