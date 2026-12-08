@@ -6884,6 +6884,72 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: edit_location
+      summary: Edit a location's contact details or price periods
+      description: >-
+        Send only the fields to change, each with one evidence entry, and the version from get_location as
+        expectedVersion. A field that is empty on the location is written. A field that already has another value is
+        not written: it becomes a change request for a moderator, with the evidence in its remarks. A field equal to
+        the stored value changes nothing. On 409, get the location again and redo the edit. On 403 with code 15007,
+        skip the location.
+      parameters:
+        - name: sitecode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditAgentLocationRequest"
+      responses:
+        "200":
+          description: The location's new version and the outcome per field sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EditAgentLocationResponse"
+        "400":
+          description: >-
+            The request is invalid: a required field is missing, a value is blank or invalid (email, phone, website,
+            price periods, a day that does not exist, a negative price or one above 1000000), evidence names a field outside contact.email, contact.phone, contact.website and pricePeriods,
+            or a field sent has no evidence entry: a bare ErrorMessage array. A body that is not valid JSON or misses
+            a required field, such as from.month in a price period: an ErrorResponse with code 400.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: >-
+            The agent API is turned off (code 15001), the request did not come through the agent gateway
+            (code 15002), the agent gateway forwarded no caller (code 15003), or the location is hands-off
+            (code 15007): a booking system is attached or the subscription
+            type is bookable, boost, premium or ultimate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No location has this site code (code 15005).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >-
+            The location's version is not expectedVersion (code 15006); errors[0].details holds the current version.
+            Nothing was written and no change request was filed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/media/status:
     get:
       description: "GET /v1/media/status <br> Returns the upload status and analysis\
@@ -11291,6 +11357,122 @@ components:
           format: double
           nullable: true
           description: Tourist tax per night in the location's currency. Null when unknown; 0 means none.
+    EditAgentLocationRequest:
+      type: object
+      required: [runId, skill, expectedVersion, evidence]
+      properties:
+        runId:
+          type: string
+          description: Groups every change of one agent run; stored on the audit row.
+        skill:
+          type: string
+          description: The skill that made the change, such as cc-poi-quality.
+        expectedVersion:
+          type: string
+          description: The version get_location returned.
+        contact:
+          $ref: "#/components/schemas/AgentEditContact"
+        pricePeriods:
+          type: array
+          nullable: true
+          minItems: 1
+          description: >-
+            The complete list of price periods, in the location's current currency. Omit, or send null, to leave
+            price periods as they are. February 29 is stored as February 28.
+          items:
+            $ref: "#/components/schemas/AgentEditPricePeriod"
+        evidence:
+          type: array
+          description: Exactly one entry per field sent, and none for a field not sent.
+          items:
+            $ref: "#/components/schemas/AgentFieldEvidence"
+    AgentEditContact:
+      type: object
+      nullable: true
+      description: >-
+        Null when not sent; omit it, or send null, to leave every contact detail as it is. Omit a field, or send
+        null, to leave it as it is. A value cannot be cleared.
+      properties:
+        email:
+          type: string
+          nullable: true
+          description: Null when not sent.
+        phone:
+          type: string
+          nullable: true
+          description: Null when not sent.
+        website:
+          type: string
+          nullable: true
+          description: Null when not sent.
+    AgentEditPricePeriod:
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          $ref: "#/components/schemas/AgentDayOfYear"
+        to:
+          $ref: "#/components/schemas/AgentDayOfYear"
+        perNight:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          nullable: true
+          description: Price per night in the location's currency, rounded to cents, between 0 and 1000000. Null when unknown; 0 means free.
+        touristTax:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1000000
+          nullable: true
+          description: Tourist tax per night in the location's currency, rounded to cents, between 0 and 1000000. Null when unknown; 0 means none.
+    AgentFieldEvidence:
+      type: object
+      required: [field, sourceUrl, evidence, confidence]
+      properties:
+        field:
+          type: string
+          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+        sourceUrl:
+          type: string
+          description: The page the value was found on.
+        evidence:
+          type: string
+          description: What the page shows that supports the value.
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+    EditAgentLocationResponse:
+      type: object
+      required: [version, fields]
+      properties:
+        version:
+          type: string
+          description: The location's version after this edit; send it as expectedVersion on the next edit.
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentFieldResult"
+    AgentFieldResult:
+      type: object
+      required: [field, status]
+      properties:
+        field:
+          type: string
+          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+        status:
+          type: string
+          enum: [written, changeRequested, unchanged]
+          description: >-
+            written when the location had no value and the sent one was saved; changeRequested when the location had
+            another value and a change request was filed; unchanged when the sent value equals the stored one.
+        changeRequestId:
+          type: string
+          nullable: true
+          description: The id of the change request filed for this field. Null when status is written or unchanged.
     AgentDayOfYear:
       type: object
       required: [month, day]
