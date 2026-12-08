@@ -6752,7 +6752,8 @@ paths:
         \ may use, or 403 when the agent API is turned off (Parameter Store /common-api/feature/agent).\
         \ Reached only through the agent API gateway, which checks AgentCore's Cognito\
         \ token; the main gateway refuses /v1/agent/ paths with 403. AgentCore exposes it as\
-        \ the MCP tool agent_check (agent-api/src/main/resources/openapi/agent-api.yaml)."
+        \ the MCP tool agent_check (agent-api/src/main/resources/openapi/agent-api.yaml).\
+        \ startedBy echoes the caller header, so a run can see who it is attributed to."
       summary: "Retrieve Agent"
       responses:
         "200":
@@ -11028,6 +11029,13 @@ components:
           description: "Operation ids the agent may call; AgentCore exposes each as `agent-api___<operation id>`."
           items:
             type: "string"
+        startedBy:
+          type: "string"
+          nullable: true
+          description: "The Cognito login (username, or client_id for a client-credentials\
+            \ token) that AgentCore's interceptor Lambda put in the header x-campercontact-caller.\
+            \ Null when the request has no such header, which only happens when the agent\
+            \ gateway is called without AgentCore in front of it."
       required:
         - "name"
         - "functions"
