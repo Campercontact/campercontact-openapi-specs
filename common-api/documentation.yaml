@@ -6842,6 +6842,102 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/agent/locations:
+    post:
+      operationId: create_location
+      summary: Create a new location, active at once
+      description: >-
+        POST /v1/agent/locations. Agent gateway only; AgentCore exposes it as the MCP tool create_location.
+        Creates a location that is published at once, without moderation. Call find_nearby_locations first and create
+        only when no nearby location is the same place. The contact email does not become a managing user. Send one
+        evidence entry per field you researched. Use the returned siteCode and version with get_location and
+        edit_location. On a 5xx the location may already exist without being findable yet: do not send it again in
+        this run; report its name and coordinates so a person can check.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentLocationRequest"
+      responses:
+        "201":
+          description: The new location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateAgentLocationResponse"
+        "400":
+          description: >-
+            The request or the location is invalid: a bare ErrorMessage array. Examples: a required field is missing,
+            street or postal code is blank (code 5005, 5007), the email, phone or website is invalid, price periods
+            overlap, or a location with a similar name lies within the duplicate-check distance (code 5023; check it
+            with find_nearby_locations). A body that is not valid JSON: an ErrorResponse with code 400. Nothing was
+            created.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: >-
+            The agent API is turned off (code 15001), the request did not come through the agent gateway
+            (code 15002), or the agent gateway forwarded no caller (code 15003).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: >-
+            Another create took the same site code at the same moment (code 5032). Nothing was created; send the
+            request again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/agent/locations/validate:
+    post:
+      operationId: validate_location
+      summary: Check a new location without creating it
+      description: >-
+        POST /v1/agent/locations/validate. Agent gateway only; AgentCore exposes it as the MCP tool
+        validate_location. Runs every check create_location runs, including the duplicate-name check, and creates nothing. Takes the
+        same body as create_location.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentLocationRequest"
+      responses:
+        "200":
+          description: create_location would accept this location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidateAgentLocationResponse"
+        "400":
+          description: >-
+            The request or the location is invalid, with the same errors create_location returns: a bare
+            ErrorMessage array. A body that is not valid JSON: an ErrorResponse with code 400.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: >-
+            The agent API is turned off (code 15001), the request did not come through the agent gateway
+            (code 15002), or the agent gateway forwarded no caller (code 15003).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/agent/locations/{sitecode}:
     get:
       summary: "Retrieve Agent Location"
@@ -11473,6 +11569,145 @@ components:
           type: string
           nullable: true
           description: The id of the change request filed for this field. Null when status is written or unchanged.
+    CreateAgentLocationRequest:
+      type: object
+      required: [runId, skill, name, description, type, address, latitude, longitude, currency, evidence]
+      properties:
+        runId:
+          type: string
+          description: Groups every change of one agent run; stored on the audit row.
+        skill:
+          type: string
+          description: The skill that made the change, such as cc-new-locations.
+        name:
+          type: string
+        description:
+          type: string
+          description: Written in one language; it is translated to the other languages on create.
+        type:
+          type: string
+          enum: [camping, camperplace, serviceplace]
+        address:
+          $ref: "#/components/schemas/AgentCreateAddress"
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
+        contact:
+          $ref: "#/components/schemas/AgentCreateContact"
+        currency:
+          type: string
+          description: ISO 4217 code, such as EUR. Price amounts are in this currency.
+        pricePeriods:
+          type: array
+          description: The seasons with their prices. Omit when unknown. February 29 is stored as February 28.
+          items:
+            $ref: "#/components/schemas/AgentEditPricePeriod"
+        amenities:
+          type: array
+          description: Omit when unknown.
+          items:
+            $ref: "#/components/schemas/AgentAmenity"
+        evidence:
+          type: array
+          minItems: 1
+          description: At least one entry, and at most one per field.
+          items:
+            $ref: "#/components/schemas/AgentCreateEvidence"
+    AgentCreateAddress:
+      type: object
+      required: [street, postalCode, country]
+      properties:
+        street:
+          type: string
+        houseNumber:
+          type: string
+        postalCode:
+          type: string
+        city:
+          type: string
+        country:
+          type: string
+    AgentCreateContact:
+      type: object
+      properties:
+        email:
+          type: string
+          nullable: true
+          description: Null when unknown. Stored as contact email; it does not become a managing user.
+        phone:
+          type: string
+          nullable: true
+          description: Null when unknown.
+        website:
+          type: string
+          nullable: true
+          description: Null when unknown.
+    AgentAmenity:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities, playground, garbageContainer, dogsAllowed, campingBehaviour, nudism, wheelchairFriendly, rollsService, swimmingPool, bicycleRental, campfire, shopOrKiosk, adultsOnly]
+        priceStatus:
+          type: string
+          nullable: true
+          enum: [unpaid, paid, unknown]
+          description: >-
+            unpaid means free. Null or omitted is stored as unknown. Only kept for dischargeWasteWater,
+            dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet and
+            passerByAmenities; stored as null for the others.
+        ampere:
+          type: integer
+          format: int32
+          nullable: true
+          description: For electricity only; null when unknown.
+    AgentCreateEvidence:
+      type: object
+      required: [field, sourceUrl, evidence, confidence]
+      properties:
+        field:
+          type: string
+          description: The request field the evidence supports, such as name, contact.email or pricePeriods.
+        sourceUrl:
+          type: string
+          description: The page the value was found on.
+        evidence:
+          type: string
+          description: What the page shows that supports the value.
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+    CreateAgentLocationResponse:
+      type: object
+      required: [siteCode, id, version, status]
+      properties:
+        siteCode:
+          type: string
+        id:
+          type: string
+        version:
+          type: string
+          description: Send as expectedVersion to edit_location.
+        status:
+          type: string
+          description: Always active.
+    ValidateAgentLocationResponse:
+      type: object
+      required: [isValid]
+      properties:
+        isValid:
+          type: boolean
+          description: Always true; an invalid location answers 400.
     AgentDayOfYear:
       type: object
       required: [month, day]
