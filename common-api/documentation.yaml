@@ -7046,6 +7046,126 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/agent/runs/{runId}/changes:
+    get:
+      operationId: list_run_changes
+      summary: List what an agent run changed
+      description: >-
+        Returns, per location field the run wrote, the old and new value, the evidence and whether a later revert_run
+        restored it, plus the change requests the run filed. Use it to spot-check a run before or after it finishes.
+        Change requests filed before their run id was stored (the release that added this tool) are never listed, so
+        for an older run an empty changeRequests list does not mean it filed none.
+        limit and offset page the location writes and the change requests separately: one location write can list
+        several fields. Request the next page with offset + limit while hasMore is true.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Location writes and change requests per page, a whole number from 1 to 200. Defaults to 50.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          required: false
+          description: Location writes and change requests to skip, a whole number of 0 or more. Defaults to 0.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: >-
+            The run's changes, oldest first. Empty lists when the run id is unknown or the page is past the end.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListAgentRunChangesResponse"
+        "400":
+          description: limit is not a whole number from 1 to 200, or offset is negative or not a whole number.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: >-
+            The agent API is turned off (code 15001), or the request did not come through the agent gateway
+            (code 15002).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/agent/runs/{runId}/revert:
+    post:
+      operationId: revert_run
+      summary: Undo the location fields an agent run wrote
+      description: >-
+        Restores each field the run wrote to its value before the run, but only where the field still holds what
+        the run wrote; a field someone changed since is skipped and reported, never overwritten. The revert is
+        recorded as its own run: send a new runId for it, not the run you revert. Change requests the run filed and
+        locations the run created are left alone. Calling it again is safe: it restores only what a cut-off earlier call did not, and nothing after
+        a complete one.
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          description: The run to revert.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RevertAgentRunRequest"
+      responses:
+        "200":
+          description: >-
+            The number of fields restored and the fields skipped, with the reason. A location the run created is
+            counted in neither, so a run that only created locations answers restored 0 and an empty skipped list.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RevertAgentRunResponse"
+        "400":
+          description: >-
+            runId in the body is missing or blank, or equals the run being reverted: a bare ErrorMessage array. A body
+            that is not valid JSON: an ErrorResponse with code 400.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: >-
+            The agent API is turned off (code 15001), the request did not come through the agent gateway
+            (code 15002), or the agent gateway forwarded no caller (code 15003).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: >-
+            No location was created or changed under this run id (code 15008): the run id is unknown, or the run
+            only filed change requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/media/status:
     get:
       description: "GET /v1/media/status <br> Returns the upload status and analysis\
@@ -11718,6 +11838,134 @@ components:
         day:
           type: integer
           format: int32
+    ListAgentRunChangesResponse:
+      type: object
+      required: [changes, changeRequests, hasMore]
+      properties:
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRunFieldChange"
+        changeRequests:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRunChangeRequest"
+        hasMore:
+          type: boolean
+          description: True when either list filled the page, so a next page may hold more.
+    AgentRunFieldChange:
+      type: object
+      required: [field, isReverted]
+      properties:
+        siteCode:
+          type: string
+          nullable: true
+          description: The location's site code. Null when the location no longer exists or has no site code.
+        field:
+          type: string
+          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+        oldValue:
+          type: string
+          nullable: true
+          description: >-
+            The value before this write. Null when the field was empty. Price periods are a JSON array as text,
+            sorted by start date, with amounts in EUR.
+        newValue:
+          type: string
+          nullable: true
+          description: The value this write stored, in the same form as oldValue. Null when the write cleared the field.
+        sourceUrl:
+          type: string
+          nullable: true
+          description: The evidence source sent with the edit. Null for a write made by revert_run.
+        evidence:
+          type: string
+          nullable: true
+          description: The evidence sent with the edit. Null for a write made by revert_run.
+        confidence:
+          type: number
+          format: double
+          nullable: true
+          description: The confidence sent with the edit, 0 to 1. Null for a write made by revert_run.
+        changedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the write was recorded. Never null for agent writes.
+        startedBy:
+          type: string
+          nullable: true
+          description: >-
+            The login that started the run this write belongs to, taken from the verified Cognito login. Null only
+            when the write was recorded without a caller.
+        isReverted:
+          type: boolean
+          description: True when a revert_run of this run later restored the field on this location.
+    AgentRunChangeRequest:
+      type: object
+      required: [field, changeRequestId, status]
+      properties:
+        siteCode:
+          type: string
+          nullable: true
+          description: The location's site code. Null when the location no longer exists or has no site code.
+        field:
+          type: string
+          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+        changeRequestId:
+          type: string
+          description: The id edit_location returned for this field.
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        createdAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the change request was filed. Never null for change requests filed by the agent.
+        startedBy:
+          type: string
+          nullable: true
+          description: >-
+            The login that started the run that filed this change request, taken from the verified Cognito login.
+            Null only when it was filed without a caller.
+    RevertAgentRunRequest:
+      type: object
+      required: [runId]
+      properties:
+        runId:
+          type: string
+          description: A new run id for the revert itself; must differ from the run being reverted.
+    RevertAgentRunResponse:
+      type: object
+      required: [restored, skipped]
+      properties:
+        restored:
+          type: integer
+          format: int32
+          description: The number of location fields set back to their value before the run.
+        skipped:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentRunSkippedField"
+    AgentRunSkippedField:
+      type: object
+      required: [field, reason]
+      properties:
+        siteCode:
+          type: string
+          nullable: true
+          description: The location's site code. Null when the location no longer exists or has no site code.
+        field:
+          type: string
+          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+        reason:
+          type: string
+          enum: [changedSinceRun, alreadyAtOldValue, handsOff, locationDeleted]
+          description: >-
+            changedSinceRun when the field now holds neither the run's value nor the old one; alreadyAtOldValue when
+            it already holds the value from before the run, as after an earlier revert; handsOff when the location
+            became hands-off since the run; locationDeleted when the location no longer exists.
     # ==================== DESTINATIONS SCHEMAS ====================
     DestinationLevel:
       type: "string"
