@@ -15988,9 +15988,30 @@ components:
         priceStatus:
           type: "string"
           nullable: true
-          description: "Only populated for amenity types that have a paid/free toggle (dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities). Omitted for all other amenity types."
+          description: "Only populated for amenity types that have a paid/free toggle (dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities). Omitted for all other amenity types. A free amenity is returned as `unpaid`, also when it was saved as `free`."
+          enum:
+            - "unpaid"
+            - "paid"
+            - "unknown"
+        ampere:
+          type: "integer"
+          format: "int32"
+          nullable: true
+      required:
+        - "type"
+    ImportAmenity:
+      type: "object"
+      properties:
+        type:
+          type: "string"
+          description: "An amenity type code, the same values as `Amenity.type`."
+        priceStatus:
+          type: "string"
+          nullable: true
+          description: "Kept for every amenity type, including those without a paid/free toggle. `free` and `unpaid` are both stored and returned as `unpaid`; `paid` is stored as `paid`; an unrecognised value is stored as `unknown`. Null when omitted."
           enum:
             - "free"
+            - "unpaid"
             - "paid"
             - "unknown"
         ampere:
@@ -16007,9 +16028,10 @@ components:
         priceStatus:
           type: "string"
           nullable: true
-          description: "Only honored for amenity types that have a paid/free toggle (dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities). Ignored and persisted as null for all other amenity types."
+          description: "Only honored for amenity types that have a paid/free toggle (dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet, passerByAmenities). Ignored and persisted as null for all other amenity types. `free` and `unpaid` both mean free and are read back as `unpaid`; `paid` is stored as `paid`; an unrecognised value, or no value, is stored as `unknown`."
           enum:
             - "free"
+            - "unpaid"
             - "paid"
             - "unknown"
         ampere:
@@ -16379,7 +16401,7 @@ components:
         amenities:
           type: "array"
           items:
-            $ref: "#/components/schemas/Amenity"
+            $ref: "#/components/schemas/ImportAmenity"
         surroundings:
           type: "array"
           items:
