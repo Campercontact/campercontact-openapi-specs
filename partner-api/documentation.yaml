@@ -470,7 +470,10 @@ paths:
       description: |
         Downloads the image at the given https `url` and inserts it into the location's photo list at
         the requested `order`, shifting existing photos at or after that position up by one. The image
-        is fetched server-side, stored, and linked to the location.
+        is fetched server-side, stored, and linked to the location. Up to 3 redirects are followed, each
+        only to an https url. A redirect to http, more than 3 redirects, or a host that resolves to a
+        private, loopback, link-local or other non-public address (on the first request or on any
+        redirect) fails with 400 `IMAGE_DOWNLOAD_FAILED`.
       operationId: insertLocationPhoto
       tags:
         - Locations
