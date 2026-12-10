@@ -3293,7 +3293,10 @@ paths:
                 $ref: "#/components/schemas/AddLocationResponse"
   /v1/locations/{sitecode}:
     get:
-      description: "GET /v1/locations/{sitecode} <br> Retrieves a location by its sitecode. <br>\
+      description: "GET /v1/locations/{sitecode} <br> Retrieves a location by its sitecode.\
+        \ For a MODERATOR, MODERATOR_CHIEF, CUSTOMER_SERVICE or CC_LOCATION_ADMIN caller organisation\
+        \ is the location's organisation; it is null when the location has none and for every other\
+        \ caller. <br>\
         \ Path Parameters: <br> - sitecode: The sitecode of the location. <br> Response: <br>\
         \ - 200 OK: The requested LocationResponse object. <br> - 400 Bad Request:\
         \ If the location sitecode is missing. <br> - 404 Not Found: If the location is\
@@ -3434,7 +3437,10 @@ paths:
       description: "PUT /v1/locations/{sitecode} <br> Updates a location by its sitecode.\
         \ <br> Requires the user to be authenticated. <br> Path Parameters: <br> -\
         \ sitecode: The sitecode of the location. <br> Request Body: <br> - UpdateLocationRequest:\
-        \ The data to update the location. <br> Response: <br> - 200 OK: The updated\
+        \ The data to update the location. organisationId left out keeps the organisation, null\
+        \ unlinks it, a UUID links the location to that organisation; it is checked before anything\
+        \ is saved, and it is written in the same transaction as the other fields, so both commit or\
+        \ neither does. The response carries organisation as on GET. <br> Response: <br> - 200 OK: The updated\
         \ LocationResponse object. <br> - 400 Bad Request: If the location sitecode\
         \ is missing. <br> - 401 Unauthorized: If the user is not authenticated. <br>\
         \ - 404 Not Found: If the location is not found."
@@ -3453,16 +3459,18 @@ paths:
         required: true
       responses:
         "400":
-          description: "Bad Request: a field is invalid (ErrorMessage list; ownBookingUrl gives code 5040)."
+          description: "Bad Request: a field is invalid (ErrorMessage list; ownBookingUrl gives code 5040, organisationId that is not a UUID gives an ErrorMessage on organisationId); organisationId is not an existing organisation (ErrorResponse, code 5042); a body field of the wrong type (ErrorResponse \"Invalid JSON request\", code 400)."
           content:
             text/plain:
               schema:
                 type: "string"
-            '*/*':
+            application/json:
               schema:
-                type: "array"
-                items:
-                  $ref: "#/components/schemas/ErrorMessage"
+                oneOf:
+                  - type: "array"
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+                  - $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: "Unauthorized"
           content:
@@ -3479,11 +3487,14 @@ paths:
               schema:
                 type: "object"
         "403":
-          description: "Forbidden"
+          description: "Forbidden: the user has none of the moderation roles (text), or organisationId differs from the stored organisation and the user is not a CC_LOCATION_ADMIN (ErrorResponse, code 5043; checked before whether the organisation exists, so this comes before the 400 for an unknown organisation)."
           content:
             text/plain:
               schema:
                 type: "string"
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "422":
           description: "Unprocessable Entity: ownBookingUrl is set while metaData.allowOwnBookingUrl is false (code 5041)."
           content:
@@ -7046,91 +7057,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /v1/agent/locations/{sitecode}/photos:
-    post:
-      operationId: add_location_photo
-      summary: Add a photo to a location from an image url
-      description: >-
-        Downloads the image at url on the server and adds it to the location as its last photo, with attribution
-        shown as the photo's credit line. Use it only for a photo from the owner's own site or another source that
-        allows reuse, and name that source in attribution. url must be the image itself, not the page it is on:
-        an https address on a public host, at most 25 MB, in JPEG, PNG, WebP, HEIC or HEIF. On 409 the location
-        already has this url, so skip it. On 403 with code 15007, skip the location. A photo cannot be reordered,
-        replaced or picked as cover here; revert_run deletes the photos a run added. Agent gateway only; AgentCore exposes it as the MCP tool add_location_photo.
-      parameters:
-        - name: sitecode
-          in: path
-          required: true
-          schema:
-            type: string
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AddAgentLocationPhotoRequest"
-      responses:
-        "201":
-          description: The photo is stored and linked to the location.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AddAgentLocationPhotoResponse"
-        "400":
-          description: >-
-            The request is invalid: runId, skill, url, attribution or evidence is missing or blank, url is not an
-            https address, attribution is longer than 255 characters, or the evidence has no sourceUrl, no evidence
-            text or a confidence outside 0 to 1: a bare ErrorMessage array. A body that is not valid JSON: an
-            ErrorResponse with code 400.
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: "#/components/schemas/ErrorResponse"
-                  - type: array
-                    items:
-                      $ref: "#/components/schemas/ErrorMessage"
-        "403":
-          description: >-
-            The agent API is turned off (code 15001), the request did not come through the agent gateway
-            (code 15002), the agent gateway forwarded no caller (code 15003), or the location is hands-off
-            (code 15007): a booking system is attached or the subscription
-            type is bookable, boost, premium or ultimate.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: No location has this site code (code 15005).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: >-
-            The location already has a photo downloaded from this url (code 15009); errors[0].details holds the url.
-            Nothing was stored.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          description: >-
-            The image could not be used and nothing was stored: the download failed, also when the host is not
-            public or a redirect leaves https (code 15010), the image is larger than 25 MB (code 15011), or the bytes
-            are not a JPEG, PNG, WebP, HEIC or HEIF image (code 15012). errors[0].details holds the url, with the
-            status the host answered when the download failed on one.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
   /v1/agent/runs/{runId}/changes:
     get:
       operationId: list_run_changes
       summary: List what an agent run changed
       description: >-
-        Returns, per location field the run wrote and per photo it added, the old and new value, the evidence and
-        whether a later revert_run undid it, plus the change requests the run filed. Use it to spot-check a run before or after it finishes.
+        Returns, per location field the run wrote, the old and new value, the evidence and whether a later revert_run
+        restored it, plus the change requests the run filed. Use it to spot-check a run before or after it finishes.
         Change requests filed before their run id was stored (the release that added this tool) are never listed, so
         for an older run an empty changeRequests list does not mean it filed none.
         limit and offset page the location writes and the change requests separately: one location write can list
@@ -7187,12 +7120,10 @@ paths:
   /v1/agent/runs/{runId}/revert:
     post:
       operationId: revert_run
-      summary: Undo the location fields an agent run wrote and the photos it added
+      summary: Undo the location fields an agent run wrote
       description: >-
         Restores each field the run wrote to its value before the run, but only where the field still holds what
-        the run wrote; a field someone changed since is skipped and reported, never overwritten. Deletes each photo
-        the run added with add_location_photo that is still on its location. A photo deleted this way is not put
-        back by reverting the revert. The revert is
+        the run wrote; a field someone changed since is skipped and reported, never overwritten. The revert is
         recorded as its own run: send a new runId for it, not the run you revert. Change requests the run filed and
         locations the run created are left alone. Calling it again is safe: it restores only what a cut-off earlier call did not, and nothing after
         a complete one.
@@ -7212,9 +7143,8 @@ paths:
       responses:
         "200":
           description: >-
-            The number of fields restored and photos deleted, and what was skipped, with the reason. A location the run
-            created is not counted as restored or skipped, so a run that only created locations answers restored 0,
-            removedPhotos 0 and an empty skipped list.
+            The number of fields restored and the fields skipped, with the reason. A location the run created is
+            counted in neither, so a run that only created locations answers restored 0 and an empty skipped list.
           content:
             application/json:
               schema:
@@ -7241,8 +7171,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: >-
-            No location was created or changed and no photo was added under this run id (code 15008): the run id is
-            unknown, or the run only filed change requests.
+            No location was created or changed under this run id (code 15008): the run id is unknown, or the run
+            only filed change requests.
           content:
             application/json:
               schema:
@@ -10226,6 +10156,261 @@ paths:
             text/plain:
               schema:
                 type: "string"
+  /v1/moderation/organisations:
+    get:
+      summary: "List organisations"
+      description: "GET /v1/moderation/organisations <br> All campsite organisations (such as SVR or Huttopia), ordered by name ignoring case. Each item carries its logo URL and the number of locations of any status linked to it, counted in one grouped query. No search and no paging; the response is an object so optional offset/limit/total can be added later without breaking clients. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      tags:
+        - Organisations
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListOrganisationsResponse"
+        "403":
+          description: "Forbidden: not logged in, or not a CC_LOCATION_ADMIN."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+    post:
+      summary: "Create an organisation"
+      description: "POST /v1/moderation/organisations <br> Creates an organisation without a logo; upload one afterwards with request-upload and PUT /v1/moderation/organisations/{id}. name and url are trimmed, a blank url is stored as null, description texts are trimmed and blank ones dropped. The slug is made from the name (the same slugification as destination slugs) and is the organisation's page path segment, so it must be unique. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      tags:
+        - Organisations
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrganisationRequest"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateOrganisationResponse"
+        "400":
+          description: "Bad Request: validation errors (a bare ErrorMessage array); a name that gives no slug, or a body that is not valid JSON or misses name (ErrorResponse)."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: "array"
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: "Forbidden: not logged in, or not a CC_LOCATION_ADMIN."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "409":
+          description: "Conflict: another organisation has a name with the same slug."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/moderation/organisations/{id}:
+    get:
+      summary: "Get one organisation"
+      description: "GET /v1/moderation/organisations/{id} <br> One organisation with its description in every stored language, its logo and its number of linked locations. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      tags:
+        - Organisations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrieveOrganisationResponse"
+        "400":
+          description: "Bad Request: the id is not a UUID."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "403":
+          description: "Forbidden: not logged in, or not a CC_LOCATION_ADMIN."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "404":
+          description: "Not Found: no organisation with this id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      summary: "Update an organisation"
+      description: "PUT /v1/moderation/organisations/{id} <br> Writes the whole edit form: every key is required, and name, url, description and logoMediaId replace the stored values; the slug is made from the name again. A new logoMediaId must be a mediaId from request-upload of this organisation whose PUT to S3 succeeded: it becomes available and the logo when the save commits, and the replaced logo is deleted. null removes and deletes the logo; sending the current logoMediaId keeps it. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      tags:
+        - Organisations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrganisationRequest"
+      responses:
+        "200":
+          description: "OK. The organisation after the change."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateOrganisationResponse"
+        "400":
+          description: "Bad Request: validation errors (a bare ErrorMessage array); a name that gives no slug, the logo upload missing in storage or no longer pending, or a body that is not valid JSON or misses a key (ErrorResponse); an id that is not a UUID (text)."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: "array"
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+            text/plain:
+              schema:
+                type: "string"
+        "403":
+          description: "Forbidden: not logged in, or not a CC_LOCATION_ADMIN."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "404":
+          description: "Not Found: no organisation with this id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: "Conflict: another organisation has a name with the same slug."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: "Unprocessable Entity: logoMediaId is not a logo upload of this organisation, for example a replaced logo or an upload of another organisation."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      summary: "Delete an organisation"
+      description: "DELETE /v1/moderation/organisations/{id} <br> Deletes the organisation. Its locations stay and get no organisation (organisationId is set to NULL by the foreign key). Its logo is deleted after the commit; logo uploads that were never saved are removed by the stale-upload cleanup after a day. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      tags:
+        - Organisations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      responses:
+        "204":
+          description: "No Content"
+        "400":
+          description: "Bad Request: the id is not a UUID."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "403":
+          description: "Forbidden: not logged in, or not a CC_LOCATION_ADMIN."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "404":
+          description: "Not Found: no organisation with this id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/moderation/organisations/{id}/media/request-upload:
+    post:
+      summary: "Request an upload URL for an organisation logo"
+      description: "POST /v1/moderation/organisations/{id}/media/request-upload <br> Takes the shared NewUploadRequest with mediaDisplayType organisation_logo and answers the shared NewUploadReponse: a presigned S3 URL, valid for 10 minutes, to PUT a new logo to. The upload becomes the logo when its mediaId is sent as logoMediaId with PUT /v1/moderation/organisations/{id}; until then the current logo stays. An upload that is never saved as the logo stays pending and is removed after a day. SVG is not accepted. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      tags:
+        - Organisations
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "uuid"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewUploadRequest"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewUploadReponse"
+        "400":
+          description: "Bad Request: the content type is not an image, the size is not positive, mediaDisplayType is not organisation_logo, or a source is sent (validation errors, a bare ErrorMessage array); an image type that is not accepted, the size above the photo limit, or a body that is not valid JSON or misses a required field (ErrorResponse); an id that is not a UUID (text)."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: "array"
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+            text/plain:
+              schema:
+                type: "string"
+        "403":
+          description: "Forbidden: not logged in, or not a CC_LOCATION_ADMIN."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "404":
+          description: "Not Found: no organisation with this id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/journeys:
     get:
       summary: "Get paginated public journeys"
@@ -11944,21 +12129,17 @@ components:
           description: The location's site code. Null when the location no longer exists or has no site code.
         field:
           type: string
-          enum: [contact.email, contact.phone, contact.website, pricePeriods, photos]
-          description: photos for one photo added with add_location_photo, or deleted by revert_run.
+          enum: [contact.email, contact.phone, contact.website, pricePeriods]
         oldValue:
           type: string
           nullable: true
           description: >-
-            The value before this write. Null when the field was empty, and for a photo the run added. Price periods
-            are a JSON array as text, sorted by start date, with amounts in EUR. A photo is a JSON object as text
-            with mediaId, sourceUrl (the image url it was downloaded from) and attribution.
+            The value before this write. Null when the field was empty. Price periods are a JSON array as text,
+            sorted by start date, with amounts in EUR.
         newValue:
           type: string
           nullable: true
-          description: >-
-            The value this write stored, in the same form as oldValue. Null when the write cleared the field or
-            deleted the photo.
+          description: The value this write stored, in the same form as oldValue. Null when the write cleared the field.
         sourceUrl:
           type: string
           nullable: true
@@ -11985,8 +12166,7 @@ components:
             when the write was recorded without a caller.
         isReverted:
           type: boolean
-          description: >-
-            True when a revert_run of this run later restored the field on this location, or deleted this photo.
+          description: True when a revert_run of this run later restored the field on this location.
     AgentRunChangeRequest:
       type: object
       required: [field, changeRequestId, status]
@@ -12015,53 +12195,6 @@ components:
           description: >-
             The login that started the run that filed this change request, taken from the verified Cognito login.
             Null only when it was filed without a caller.
-    AddAgentLocationPhotoRequest:
-      type: object
-      required: [runId, skill, url, attribution, evidence]
-      properties:
-        runId:
-          type: string
-          description: Groups every change of one agent run; stored on the audit row.
-        skill:
-          type: string
-          description: The skill that added the photo, such as cc-poi-quality.
-        url:
-          type: string
-          format: uri
-          description: The https address of the image file itself.
-        attribution:
-          type: string
-          maxLength: 255
-          description: >-
-            The credit line shown with the photo, naming who the photo is from, such as "Photo: Camping De Linde".
-        evidence:
-          $ref: "#/components/schemas/AgentPhotoEvidence"
-    AgentPhotoEvidence:
-      type: object
-      required: [sourceUrl, evidence, confidence]
-      properties:
-        sourceUrl:
-          type: string
-          description: The page the photo was found on.
-        evidence:
-          type: string
-          description: What on that page shows the photo is of this location and may be used.
-        confidence:
-          type: number
-          format: double
-          minimum: 0
-          maximum: 1
-    AddAgentLocationPhotoResponse:
-      type: object
-      required: [mediaId, url]
-      properties:
-        mediaId:
-          type: string
-          format: uuid
-          description: The id of the stored photo.
-        url:
-          type: string
-          description: The address the stored photo is served from.
     RevertAgentRunRequest:
       type: object
       required: [runId]
@@ -12071,16 +12204,12 @@ components:
           description: A new run id for the revert itself; must differ from the run being reverted.
     RevertAgentRunResponse:
       type: object
-      required: [restored, removedPhotos, skipped]
+      required: [restored, skipped]
       properties:
         restored:
           type: integer
           format: int32
           description: The number of location fields set back to their value before the run.
-        removedPhotos:
-          type: integer
-          format: int32
-          description: The number of photos the run added that this call deleted.
         skipped:
           type: array
           items:
@@ -12095,16 +12224,14 @@ components:
           description: The location's site code. Null when the location no longer exists or has no site code.
         field:
           type: string
-          enum: [contact.email, contact.phone, contact.website, pricePeriods, photos]
-          description: photos once per photo that was not deleted.
+          enum: [contact.email, contact.phone, contact.website, pricePeriods]
         reason:
           type: string
           enum: [changedSinceRun, alreadyAtOldValue, handsOff, locationDeleted]
           description: >-
             changedSinceRun when the field now holds neither the run's value nor the old one; alreadyAtOldValue when
-            it already holds the value from before the run, as after an earlier revert, or when the photo is already
-            gone from the location; handsOff when the location became hands-off since the run; locationDeleted when
-            the location no longer exists. A photo is never skipped as changedSinceRun.
+            it already holds the value from before the run, as after an earlier revert; handsOff when the location
+            became hands-off since the run; locationDeleted when the location no longer exists.
     # ==================== DESTINATIONS SCHEMAS ====================
     DestinationLevel:
       type: "string"
@@ -14948,10 +15075,9 @@ components:
         source:
           type: string
           nullable: true
-          enum: [ user, qenner, folder_import, open_arial, panoramax, campio, mcp_agent ]
-          description: Where the media came from. `user` for uploads by a Campercontact user, `mcp_agent` for a
-            photo the AI agent added from a url, otherwise the external system it was imported from. Null for
-            legacy items with neither.
+          enum: [ user, qenner, folder_import, open_arial, panoramax, campio ]
+          description: Where the media came from. `user` for uploads by a Campercontact user, otherwise the
+            external system it was imported from. Null for legacy items with neither.
         category:
           type: string
           nullable: true
@@ -15367,6 +15493,10 @@ components:
     UpdateLocationRequest:
       type: "object"
       properties:
+        organisationId:
+          type: ["string", "null"]
+          format: "uuid"
+          description: "Only on PUT /v1/locations/{sitecode}. Left out: the organisation stays. null: the location is unlinked. A UUID: the location belongs to that organisation. Changing it needs CC_LOCATION_ADMIN; sending the stored value is allowed for every moderation role. Checks run in this order: 400 when it is not a UUID; nothing to check when it equals the stored organisation; 403 (code 5043) when it changes and the caller is not a CC_LOCATION_ADMIN; only then 400 (code 5042) when it is not an existing organisation, so a caller without CC_LOCATION_ADMIN gets 403 even for an unknown organisation."
         name:
           type: "string"
           nullable: true
@@ -16210,6 +16340,10 @@ components:
     LocationResponse:
       type: "object"
       properties:
+        organisation:
+          $ref: "#/components/schemas/LocationOrganisationResponse"
+          nullable: true
+          description: "The organisation the location belongs to, on GET and PUT /v1/locations/{sitecode} for a MODERATOR, MODERATOR_CHIEF, CUSTOMER_SERVICE or CC_LOCATION_ADMIN caller. null when the location belongs to no organisation, for every other caller, and on every other endpoint that returns LocationResponse."
         id:
           type: "string"
         poiId:
@@ -16410,7 +16544,7 @@ components:
           format: "int64"
         mediaDisplayType:
           type: "string"
-          description: "What the media is, within its entity. On POST /v1/me/request-upload the values are\
+          description: "What the media is, within its entity. organisation_logo on POST /v1/moderation/organisations/{id}/media/request-upload. On POST /v1/me/request-upload the values are\
             \ 'user_profile' for the avatar and 'user_motorhome' for the motorhome photo. A motorhome has\
             \ only one photo: confirming a 'user_motorhome' upload deletes the one it replaces."
         source:
@@ -16435,6 +16569,243 @@ components:
       required:
         - "uploadUrl"
         - "mediaId"
+    CreateOrganisationResponse:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        name:
+          type: "string"
+          maxLength: 200
+          example: "Huttopia"
+        slug:
+          type: "string"
+          description: "Made from name on every save, read-only. The organisation's page path segment, unique among organisations."
+          example: "huttopia"
+        url:
+          type: ["string", "null"]
+          description: "Website; null when none was given."
+          example: "https://europe.huttopia.com"
+        description:
+          $ref: "#/components/schemas/MultiLanguageField"
+        logoMediaId:
+          type: ["string", "null"]
+          format: "uuid"
+          description: "The media id of the logo; null when the organisation has no logo."
+        logoUrl:
+          type: ["string", "null"]
+          description: "The logo through the images host; null when the organisation has no logo."
+        locationCount:
+          type: "integer"
+          format: "int64"
+          description: "Locations of any status linked to the organisation."
+        created:
+          type: "string"
+          format: "date-time"
+        modified:
+          type: "string"
+          format: "date-time"
+      required:
+        - "id"
+        - "name"
+        - "slug"
+        - "url"
+        - "description"
+        - "logoMediaId"
+        - "logoUrl"
+        - "locationCount"
+        - "created"
+        - "modified"
+    RetrieveOrganisationResponse:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        name:
+          type: "string"
+          maxLength: 200
+          example: "Huttopia"
+        slug:
+          type: "string"
+          description: "Made from name on every save, read-only. The organisation's page path segment, unique among organisations."
+          example: "huttopia"
+        url:
+          type: ["string", "null"]
+          description: "Website; null when none was given."
+          example: "https://europe.huttopia.com"
+        description:
+          $ref: "#/components/schemas/MultiLanguageField"
+        logoMediaId:
+          type: ["string", "null"]
+          format: "uuid"
+          description: "The media id of the logo; null when the organisation has no logo."
+        logoUrl:
+          type: ["string", "null"]
+          description: "The logo through the images host; null when the organisation has no logo."
+        locationCount:
+          type: "integer"
+          format: "int64"
+          description: "Locations of any status linked to the organisation."
+        created:
+          type: "string"
+          format: "date-time"
+        modified:
+          type: "string"
+          format: "date-time"
+      required:
+        - "id"
+        - "name"
+        - "slug"
+        - "url"
+        - "description"
+        - "logoMediaId"
+        - "logoUrl"
+        - "locationCount"
+        - "created"
+        - "modified"
+    UpdateOrganisationResponse:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        name:
+          type: "string"
+          maxLength: 200
+          example: "Huttopia"
+        slug:
+          type: "string"
+          description: "Made from name on every save, read-only. The organisation's page path segment, unique among organisations."
+          example: "huttopia"
+        url:
+          type: ["string", "null"]
+          description: "Website; null when none was given."
+          example: "https://europe.huttopia.com"
+        description:
+          $ref: "#/components/schemas/MultiLanguageField"
+        logoMediaId:
+          type: ["string", "null"]
+          format: "uuid"
+          description: "The media id of the logo; null when the organisation has no logo."
+        logoUrl:
+          type: ["string", "null"]
+          description: "The logo through the images host; null when the organisation has no logo."
+        locationCount:
+          type: "integer"
+          format: "int64"
+          description: "Locations of any status linked to the organisation."
+        created:
+          type: "string"
+          format: "date-time"
+        modified:
+          type: "string"
+          format: "date-time"
+      required:
+        - "id"
+        - "name"
+        - "slug"
+        - "url"
+        - "description"
+        - "logoMediaId"
+        - "logoUrl"
+        - "locationCount"
+        - "created"
+        - "modified"
+    ListOrganisationsItemResponse:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        name:
+          type: "string"
+          maxLength: 200
+          example: "Huttopia"
+        slug:
+          type: "string"
+          description: "Made from name on every save, read-only. The organisation's page path segment, unique among organisations."
+          example: "huttopia"
+        url:
+          type: ["string", "null"]
+          description: "Website; null when none was given."
+          example: "https://europe.huttopia.com"
+        logoUrl:
+          type: ["string", "null"]
+          description: "The logo through the images host; null when the organisation has no logo."
+        locationCount:
+          type: "integer"
+          format: "int64"
+          description: "Locations of any status linked to the organisation."
+      required:
+        - "id"
+        - "name"
+        - "slug"
+        - "url"
+        - "logoUrl"
+        - "locationCount"
+    ListOrganisationsResponse:
+      type: "object"
+      description: "Every organisation, ordered by name ignoring case. Not paged."
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ListOrganisationsItemResponse"
+      required:
+        - "items"
+    CreateOrganisationRequest:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+          maxLength: 200
+          description: "Must give a non-blank slug, so it needs a letter or digit."
+        url:
+          type: ["string", "null"]
+          maxLength: 500
+          description: "An absolute http or https URL with a host. Optional; null or blank stores none."
+        description:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "Optional. Keys nl, de, fr, es, en, it; at most 5000 characters each; blank texts are dropped."
+      required:
+        - "name"
+    UpdateOrganisationRequest:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+          maxLength: 200
+          description: "Must give a non-blank slug, so it needs a letter or digit."
+        url:
+          type: ["string", "null"]
+          maxLength: 500
+          description: "An absolute http or https URL with a host; null or blank removes the website."
+        description:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "Replaces every stored language. Keys nl, de, fr, es, en, it; at most 5000 characters each; blank texts are dropped."
+        logoMediaId:
+          type: ["string", "null"]
+          format: "uuid"
+          description: "A mediaId from request-upload of this organisation, or the current logo; null removes the logo."
+      required:
+        - "name"
+        - "url"
+        - "description"
+        - "logoMediaId"
+    LocationOrganisationResponse:
+      type: "object"
+      description: "The organisation a location belongs to."
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        name:
+          type: "string"
+      required:
+        - "id"
+        - "name"
     CreateUpdateReplyRequest:
       type: "object"
       properties:
