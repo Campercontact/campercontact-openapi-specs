@@ -7056,6 +7056,62 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/agent/locations/{sitecode}/possibly-closed:
+    post:
+      operationId: flag_possibly_closed
+      summary: Flag a location that may be closed
+      description: >-
+        POST /v1/agent/locations/{sitecode}/possibly-closed. Agent gateway only; AgentCore exposes it as the MCP tool flag_possibly_closed. Files a change request for moderators whose remark says the location may be closed, with the
+        source and evidence. Nothing on the location changes, its status included: a moderator checks and closes it
+        by hand. Each call files a new change request, also when the location was flagged before. The flag shows in
+        list_run_changes as field possiblyClosed. On 403 with code 15007, skip the location.
+      parameters:
+        - name: sitecode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FlagAgentLocationClosedRequest"
+      responses:
+        "200":
+          description: The change request was filed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FlagAgentLocationClosedResponse"
+        "400":
+          description: >-
+            runId, skill, sourceUrl or evidence is missing or blank, or confidence is missing or not between 0 and 1:
+            a bare ErrorMessage array. A body that is not valid JSON: an ErrorResponse with code 400.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: >-
+            The agent API is turned off (code 15001), the request did not come through the agent gateway
+            (code 15002), the agent gateway forwarded no caller (code 15003), or the location is hands-off
+            (code 15007): a booking system is attached or the subscription type is bookable, boost, premium or
+            ultimate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No location has this site code (code 15005).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/agent/runs/{runId}/changes:
     get:
       operationId: list_run_changes
@@ -12166,6 +12222,32 @@ components:
         isReverted:
           type: boolean
           description: True when a revert_run of this run later restored the field on this location.
+    FlagAgentLocationClosedRequest:
+      type: object
+      required: [runId, skill, sourceUrl, evidence, confidence]
+      properties:
+        runId:
+          type: string
+        skill:
+          type: string
+        sourceUrl:
+          type: string
+          description: The page that shows the location may be closed.
+        evidence:
+          type: string
+          description: What the page shows, for example "Permanently closed since 2025" on the owner's site.
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+    FlagAgentLocationClosedResponse:
+      type: object
+      required: [changeRequestId]
+      properties:
+        changeRequestId:
+          type: string
+          description: The id of the change request filed for moderators.
     AgentRunChangeRequest:
       type: object
       required: [field, changeRequestId, status]
@@ -12176,10 +12258,11 @@ components:
           description: The location's site code. Null when the location no longer exists or has no site code.
         field:
           type: string
-          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+          enum: [contact.email, contact.phone, contact.website, pricePeriods, possiblyClosed]
+          description: possiblyClosed for a change request filed by flag_possibly_closed.
         changeRequestId:
           type: string
-          description: The id edit_location returned for this field.
+          description: The id edit_location or flag_possibly_closed returned.
         status:
           type: string
           enum: [pending, approved, rejected]
