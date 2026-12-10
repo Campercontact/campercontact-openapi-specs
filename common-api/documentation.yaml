@@ -3294,9 +3294,8 @@ paths:
   /v1/locations/{sitecode}:
     get:
       description: "GET /v1/locations/{sitecode} <br> Retrieves a location by its sitecode.\
-        \ For a MODERATOR, MODERATOR_CHIEF, CUSTOMER_SERVICE or CC_LOCATION_ADMIN caller organisation\
-        \ is the location's organisation; it is null when the location has none and for every other\
-        \ caller. <br>\
+        \ For every caller organisation is the location's organisation; it is null when the\
+        \ location has none. <br>\
         \ Path Parameters: <br> - sitecode: The sitecode of the location. <br> Response: <br>\
         \ - 200 OK: The requested LocationResponse object. <br> - 400 Bad Request:\
         \ If the location sitecode is missing. <br> - 404 Not Found: If the location is\
@@ -16341,9 +16340,10 @@ components:
       type: "object"
       properties:
         organisation:
-          $ref: "#/components/schemas/LocationOrganisationResponse"
-          nullable: true
-          description: "The organisation the location belongs to, on GET and PUT /v1/locations/{sitecode} for a MODERATOR, MODERATOR_CHIEF, CUSTOMER_SERVICE or CC_LOCATION_ADMIN caller. null when the location belongs to no organisation, for every other caller, and on every other endpoint that returns LocationResponse."
+          oneOf:
+            - $ref: "#/components/schemas/LocationOrganisationResponse"
+            - type: "null"
+          description: "The organisation the location belongs to, for every caller on GET /v1/locations/query, GET /v1/locations/{sitecode} and PUT /v1/locations/{sitecode}. null when the location belongs to no organisation, and on every other endpoint that returns LocationResponse."
         id:
           type: "string"
         poiId:
@@ -16803,9 +16803,17 @@ components:
           format: "uuid"
         name:
           type: "string"
+        slug:
+          type: "string"
+          description: "The organisation's page path segment, unique among organisations."
+        logoUrl:
+          type: ["string", "null"]
+          description: "The logo through the images host; null when the organisation has no logo."
       required:
         - "id"
         - "name"
+        - "slug"
+        - "logoUrl"
     CreateUpdateReplyRequest:
       type: "object"
       properties:
