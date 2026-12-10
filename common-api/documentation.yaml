@@ -16806,6 +16806,9 @@ components:
         slug:
           type: "string"
           description: "The organisation's page path segment, unique among organisations."
+        description:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "The organisation's description per language, as entered in moderation; empty when none was given."
         logoUrl:
           type: ["string", "null"]
           description: "The logo through the images host; null when the organisation has no logo."
@@ -16813,6 +16816,7 @@ components:
         - "id"
         - "name"
         - "slug"
+        - "description"
         - "logoUrl"
     CreateUpdateReplyRequest:
       type: "object"
