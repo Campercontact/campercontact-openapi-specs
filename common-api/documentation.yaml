@@ -10211,6 +10211,54 @@ paths:
             text/plain:
               schema:
                 type: "string"
+  /v1/organisations:
+    get:
+      summary: "List organisations"
+      description: "GET /v1/organisations <br> Every organisation for the public overview page, ordered by name ignoring case, each with its description in every stored language, logo and number of active locations. No search and no paging; the response is an object so optional offset/limit/total can be added later without breaking clients. <br> Public, and cached with the app's default GET headers."
+      tags:
+        - Organisations
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListPublicOrganisationsResponse"
+  /v1/organisations/{slug}:
+    get:
+      summary: "Get an organisation by slug"
+      description: "GET /v1/organisations/{slug} <br> One organisation for its public page: name, website, description in every stored language, logo and the number of active locations linked to it. <br> Public, and cached with the app's default GET headers."
+      tags:
+        - Organisations
+      parameters:
+        - name: "slug"
+          in: "path"
+          required: true
+          description: "The organisation's slug. Trimmed and lower-cased before the lookup, so `SVR` finds `svr`."
+          schema:
+            type: "string"
+          example: "svr"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetrievePublicOrganisationResponse"
+        "400":
+          description: "Bad Request: the slug is blank (only whitespace, such as %20) or longer than 200 characters."
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/ErrorMessage"
+        "404":
+          description: "Not Found: no organisation with this slug."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/moderation/organisations:
     get:
       summary: "List organisations"
@@ -12349,6 +12397,9 @@ components:
         heroPhotoUrl:
           type: ["string", "null"]
           description: "Where the hero image is served. Null when there is no hero."
+        heroAttribution:
+          type: ["string", "null"]
+          description: "The attribution of the hero image, from the hero's media metadata. Null when there is no hero or the hero has no attribution."
         map:
           description: "The pre-rendered map of a region, city or custom destination, with the location pins drawn in. Null until one is rendered, and for a country."
           oneOf:
@@ -12479,6 +12530,9 @@ components:
         heroPhotoUrl:
           type: ["string", "null"]
           description: "Where the hero image is served. Null when there is no hero."
+        heroAttribution:
+          type: ["string", "null"]
+          description: "The attribution of the hero image, from the hero's media metadata. Null when there is no hero or the hero has no attribution."
         isShownOnCountryPage:
           type: ["boolean", "null"]
           description: "Whether the country page lists this custom destination. Null for official regions and cities."
@@ -12596,6 +12650,9 @@ components:
         heroPhotoUrl:
           type: ["string", "null"]
           description: "Where the hero image is served. Null when there is no hero."
+        heroAttribution:
+          type: ["string", "null"]
+          description: "The attribution of the hero image, from the hero's media metadata. Null when there is no hero or the hero has no attribution."
         intro:
           $ref: "#/components/schemas/MultiLanguageField"
         isShownOnCountryPage:
@@ -12707,6 +12764,9 @@ components:
         heroPhotoUrl:
           type: ["string", "null"]
           description: "Where the hero image is served. Null when there is no hero."
+        heroAttribution:
+          type: ["string", "null"]
+          description: "The attribution of the hero image, from the hero's media metadata. Null when there is no hero or the hero has no attribution."
         intro:
           $ref: "#/components/schemas/MultiLanguageField"
         isShownOnCountryPage:
@@ -12894,6 +12954,10 @@ components:
           type: ["string", "null"]
           format: "uuid"
           description: "The hero: the current one to keep it, a mediaId from request-upload to replace it, or null to remove it. The key is required."
+        heroAttribution:
+          type: ["string", "null"]
+          maxLength: 200
+          description: "Optional. The attribution of the hero after the save, stored trimmed in the hero's media metadata; at most 200 characters as sent, surrounding spaces included (400 otherwise). Blank removes it; left out or null keeps the stored one. A new upload starts without one. A non-blank value with heroMediaId null answers 400."
         rulesUrl:
           description: "Optional. The camper rules link per language, countries only; keys must be nl, de, fr, es, en or it. Replaces the stored links as a whole when sent, so a language left out loses its link; left out or null keeps the stored links. Each value is an absolute URL of a page under https://www.campercontact.com/, at most 500 characters, without spaces (400 otherwise); a blank value clears that language, like leaving it out. Validation runs on every level: an invalid value answers 400 even for a region, city or custom destination. For a region, city or custom destination a valid value is accepted and ignored, never stored, so a form sent back as loaded saves."
           oneOf:
@@ -16700,6 +16764,87 @@ components:
         - "locationCount"
         - "created"
         - "modified"
+    ListPublicOrganisationsResponse:
+      type: "object"
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ListPublicOrganisationsItemResponse"
+      required:
+        - "items"
+    ListPublicOrganisationsItemResponse:
+      type: "object"
+      description: "One organisation on the public overview page."
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        name:
+          type: "string"
+          maxLength: 200
+          example: "SVR"
+        slug:
+          type: "string"
+          description: "The organisation's page path segment, unique among organisations."
+          example: "svr"
+        url:
+          type: ["string", "null"]
+          description: "Website; null when none was given."
+          example: "https://www.svr.nl"
+        description:
+          $ref: "#/components/schemas/MultiLanguageField"
+        logoUrl:
+          type: ["string", "null"]
+          description: "The logo through the images host; null when the organisation has no logo. Without a width query parameter the image scaler serves its smallest width."
+        locationCount:
+          type: "integer"
+          format: "int64"
+          description: "Active locations linked to the organisation."
+      required:
+        - "id"
+        - "name"
+        - "slug"
+        - "url"
+        - "description"
+        - "logoUrl"
+        - "locationCount"
+    RetrievePublicOrganisationResponse:
+      type: "object"
+      description: "An organisation for its public page."
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        name:
+          type: "string"
+          maxLength: 200
+          example: "SVR"
+        slug:
+          type: "string"
+          description: "The organisation's page path segment, unique among organisations."
+          example: "svr"
+        url:
+          type: ["string", "null"]
+          description: "Website; null when none was given."
+          example: "https://www.svr.nl"
+        description:
+          $ref: "#/components/schemas/MultiLanguageField"
+        logoUrl:
+          type: ["string", "null"]
+          description: "The logo through the images host; null when the organisation has no logo. Without a width query parameter the image scaler serves its smallest width."
+        locationCount:
+          type: "integer"
+          format: "int64"
+          description: "Active locations linked to the organisation."
+      required:
+        - "id"
+        - "name"
+        - "slug"
+        - "url"
+        - "description"
+        - "logoUrl"
+        - "locationCount"
     RetrieveOrganisationResponse:
       type: "object"
       properties:
