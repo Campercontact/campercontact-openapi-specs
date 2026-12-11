@@ -298,6 +298,7 @@ paths:
         - $ref: '#/components/parameters/filter.adultsOnly'
         - $ref: '#/components/parameters/filter.nudityAllowed'
         - $ref: '#/components/parameters/filter.sitecodes'
+        - $ref: '#/components/parameters/filter.organisationId'
         - $ref: '#/components/parameters/filter.persons'
         - $ref: '#/components/parameters/filter.babies'
         - $ref: '#/components/parameters/filter.pets'
@@ -344,6 +345,7 @@ paths:
         - $ref: '#/components/parameters/filter.adultsOnly'
         - $ref: '#/components/parameters/filter.nudityAllowed'
         - $ref: '#/components/parameters/filter.sitecodes'
+        - $ref: '#/components/parameters/filter.organisationId'
         - $ref: '#/components/parameters/filter.persons'
         - $ref: '#/components/parameters/filter.babies'
         - $ref: '#/components/parameters/filter.pets'
@@ -415,6 +417,7 @@ paths:
         - $ref: '#/components/parameters/filter.adultsOnly'
         - $ref: '#/components/parameters/filter.nudityAllowed'
         - $ref: '#/components/parameters/filter.sitecodes'
+        - $ref: '#/components/parameters/filter.organisationId'
       responses:
         '200':
           description: Markers along the route returned successfully
@@ -489,6 +492,7 @@ paths:
         - $ref: '#/components/parameters/filter.adultsOnly'
         - $ref: '#/components/parameters/filter.nudityAllowed'
         - $ref: '#/components/parameters/filter.sitecodes'
+        - $ref: '#/components/parameters/filter.organisationId'
         - $ref: '#/components/parameters/sort.by'
         - $ref: '#/components/parameters/sort.order'
         - $ref: '#/components/parameters/sort.sortLocationLat'
@@ -626,6 +630,37 @@ paths:
                 $ref: '#/components/schemas/GeoLocationGeometryPreviewResponse'
         '400':
           description: Invalid input - both lat and lon are required
+
+  /search/organisation/stats:
+    get:
+      summary: Figures of an organisation's locations
+      description: |
+        Figures for an organisation page. The locations are filtered like `/search/results/list`
+        with `organisationId` and the same `x-feature-flags`, so `locations` equals that list's
+        `total.value` when both requests send the same flags.
+      tags:
+        - Results
+      parameters:
+        - $ref: '#/components/parameters/acceptLanguage'
+        - $ref: '#/components/parameters/xFeatureFlags'
+        - name: organisationId
+          in: query
+          required: true
+          description: The organisation id (`id` of `GET /v1/organisations/{slug}` in common-api)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The figures; all zero and null for an organisation without visible locations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganisationStatsResponse'
+        '400':
+          description: organisationId is missing or not a UUID
+        '500':
+          description: Server error
 
   /search/destination:
     get:
@@ -959,6 +994,18 @@ components:
           type: integer
           minimum: 0
           maximum: 9007199254740991
+    filter.organisationId:
+      name: organisationId
+      in: query
+      description: >
+        Only locations of this organisation (the `id` of `GET /v1/organisations/{slug}` or of a
+        location's `organisation` in common-api). On `/search/results/list` it may replace the area
+        (`lat`/`lon`, bounding box or `sitecodes`), so it lists the organisation's locations
+        wherever they are. Filtered on the organisation id, not the slug, because the slug changes
+        when the organisation is renamed.
+      schema:
+        type: string
+        format: uuid
     filter.persons:
       name: persons
       in: query
@@ -1464,6 +1511,56 @@ components:
     MapResponse:
       type: object
       $ref: '#/components/schemas/LocationMapHolder'
+
+    OrganisationStatsResponse:
+      type: object
+      required:
+        - locations
+        - countries
+        - bookable
+        - medianPrice
+        - boundingBox
+      properties:
+        locations:
+          type: integer
+          description: Number of the organisation's locations with a visible status (ACTIVE, NEW, IMPORTED)
+        countries:
+          type: integer
+          description: Number of distinct countries (`countryCode`) of those locations
+        bookable:
+          type: integer
+          description: Number of those locations that are bookable (`filters.isBookable`, as the "Book now" badge)
+        medianPrice:
+          type: number
+          nullable: true
+          example: 24.5
+          description: >
+            Typical camper price per night in EUR, as on the destination pages: the median of the
+            prices above 0 of the price periods that contain today (UTC), rounded to cents. A
+            location with overlapping periods counts once per period. Null when fewer than 3
+            locations have such a price.
+        boundingBox:
+          type: object
+          nullable: true
+          required:
+            - top_left
+            - bottom_right
+          properties:
+            top_left:
+              type: object
+              properties:
+                lat:
+                  type: number
+                lon:
+                  type: number
+            bottom_right:
+              type: object
+              properties:
+                lat:
+                  type: number
+                lon:
+                  type: number
+          description: The box around the locations, to fit a map; null when there are none
 
     ListResponse:
       type: object
