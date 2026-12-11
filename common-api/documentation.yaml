@@ -9725,7 +9725,7 @@ paths:
   /v1/destinations:
     get:
       summary: "Look up a destination by the slugs of its website path"
-      description: "GET /v1/destinations?lang=&permalink= <br> The destination behind a website path, for every destination page. The backend splits permalink into its segments and resolves them one by one: the country by slug, then the region or custom destination under that country, then the city under that region. Each segment is matched in lang first, then in any of the six languages under the same parent, so a link in another language still resolves; nothing in any language is a 404. Never redirects: the website compares the requested path with permalinks[lang] and redirects itself. <br> Children: a country's regions and custom destinations (every one, with isShownOnCountryPage; the country page leaves out the switched-off ones), a region's cities, none for a city or a custom destination; ordered by name in lang. No counts or ratings: the website asks the search destinations lambda with countryCode or osmId from this answer. <br> Public, no login. Cached with the default GET headers (10 seconds, 404 one minute)."
+      description: "GET /v1/destinations?lang=&permalink= <br> The destination behind a website path, for every destination page. The backend splits permalink into its segments and resolves them one by one: the country by slug, then the region or custom destination under that country, then the city under that region. Each segment is matched in lang first, then in any of the six languages under the same parent, so a link in another language still resolves; nothing in any language is a 404. Never redirects: the website compares the requested path with permalinks[lang] and redirects itself. <br> Children: a country's regions and custom destinations (every one, with isShownOnCountryPage; the country page leaves out the switched-off ones), a region's cities, none for a city or a custom destination; ordered by name in lang. No counts or ratings to show: the website asks the search destinations lambda with countryCode or osmId from this answer. isIndexable comes from the stored location count; the lookup never asks the search index. <br> Public, no login. Cached with the default GET headers (10 seconds, 404 one minute)."
       tags:
         - Destinations
       parameters:
@@ -9767,7 +9767,7 @@ paths:
   /v1/destinations/sitemap:
     get:
       summary: "List every destination with its website path per language, for the XML sitemap"
-      description: "GET /v1/destinations/sitemap?offset=&limit= <br> One page of every destination (country, region, city, custom) with its website path per language, for the website's XML sitemap and its hreflang alternates. Ordered by country code, then country, region, city, custom, then creation, so offsets stay stable while no destinations are added. Every destination is listed: the indexing state is not stored, so the website leaves out the noindex pages itself. A language is left out of permalinks when the destination or one of its ancestors has no slug in it; es is included, the website drops it while Spanish is not public. <br> Public, no login. Cached with the default GET headers (10 seconds)."
+      description: "GET /v1/destinations/sitemap?offset=&limit= <br> One page of every destination (country, region, city, custom) with its website path per language, for the website's XML sitemap and its hreflang alternates. Ordered by country code, then country, region, city, custom, then creation, so offsets stay stable while no destinations are added. Every destination is listed, each with isIndexable, so offsets stay stable; the website leaves out the rows that are not indexable. A language is left out of permalinks when the destination or one of its ancestors has no slug in it; es is included, the website drops it while Spanish is not public. <br> Public, no login. Cached with the default GET headers (10 seconds)."
       tags:
         - Destinations
       parameters:
@@ -9802,6 +9802,58 @@ paths:
                 type: "array"
                 items:
                   $ref: "#/components/schemas/ErrorMessage"
+  /v1/dashboard/destinations/indexed-since/backfill:
+    post:
+      summary: "Mark destination pages from before the switch as indexed"
+      description: "POST /v1/dashboard/destinations/indexed-since/backfill <br> Stores indexed_since for the destinations behind the given website paths, whatever their location count, so pages with 1 to 4 locations stay indexable. Paths resolve like the lookup; a destination that already has indexed_since keeps it. Paths that match no destination are returned in unmatched. <br> Requires BASIC_AUTH_ADMIN_NAME authentication."
+      tags:
+        - Destinations
+      security:
+        - basicAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackfillDestinationIndexedSinceRequest"
+        required: true
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BackfillDestinationIndexedSinceResponse"
+        "400":
+          description: "Bad Request. A body that is not valid JSON or has a wrong type gives an ErrorResponse. A valid body whose permalinks are missing, empty or longer than 500, or hold a path with no supported language or an invalid permalink, gives validation errors as a bare ErrorMessage array; the message lists the invalid paths."
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: "array"
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+        "401":
+          description: "Unauthorized: missing or wrong admin basic auth credentials."
+  /v1/dashboard/destinations/location-counts:
+    post:
+      summary: "Count and store the locations of every destination"
+      description: "POST /v1/dashboard/destinations/location-counts <br> Counts the visible locations (POI, status ACTIVE, NEW or IMPORTED, not hidden by a removal reason) of every destination in the search index, 1000 destinations at a time, and stores each count. Destinations with 5 or more that have no indexed_since get it now. Only rows whose count changed are written, and neither write changes modified. The lookup and the sitemap read the stored count, so this is the only place that counts. The first run is the initial backfill; later runs keep the counts current. <br> Requires BASIC_AUTH_ADMIN_NAME authentication."
+      tags:
+        - Destinations
+      security:
+        - basicAuth: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CountDestinationLocationsResponse"
+        "401":
+          description: "Unauthorized: missing or wrong admin basic auth credentials."
+        "500":
+          description: "The search index failed; no body, as for every dashboard route. The pages counted before the failure keep their new counts; a rerun counts everything again."
   /v1/moderation/destinations:
     get:
       summary: "List destinations"
@@ -11784,6 +11836,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
+  securitySchemes:
+    basicAuth:
+      type: "http"
+      scheme: "basic"
+      description: "Admin basic auth (BASIC_AUTH_ADMIN_NAME), for dashboard routes."
   schemas:
     RetrieveAgentResponse:
       type: "object"
@@ -12420,6 +12477,9 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/LookupDestinationChildResponse"
+        isIndexable:
+          type: "boolean"
+          description: "Whether search engines may index the page, from the location count stored by the last run of POST /v1/dashboard/destinations/location-counts (visible locations: POI, status ACTIVE, NEW or IMPORTED, not hidden by a removal reason) and indexed_since. True with 5 or more; with 1 to 4 only when indexed_since is set; never with 0. For a destination never counted yet, true only when indexed_since is set. Reading a page never asks the search index, so the value changes with the next count run, not with each location change. A count run sets indexed_since for destinations with 5 or more; the indexed-since backfill sets it for the destination pages from before the switch."
       required:
         - "id"
         - "level"
@@ -12431,6 +12491,7 @@ components:
         - "rulesUrl"
         - "parents"
         - "children"
+        - "isIndexable"
     LookupDestinationMapResponse:
       type: "object"
       required:
@@ -12808,15 +12869,65 @@ components:
           description: "Website path per language from the country down, such as /nederland/zeeland/vlissingen, without host or language prefix; the same shape as permalinks in LookupDestinationResponse."
           $ref: "#/components/schemas/MultiLanguageField"
         modified:
-          description: "When the destination row was last changed by a moderator or a sync. A change of locations on the page does not change it."
+          description: "When the destination row was last changed by a moderator or a sync. Storing a location count or setting indexed_since does not change it, nor does a change of locations on the page."
           type: "string"
           format: "date-time"
+        isIndexable:
+          type: "boolean"
+          description: "Whether search engines may index the page, from the location count stored by the last run of POST /v1/dashboard/destinations/location-counts (visible locations: POI, status ACTIVE, NEW or IMPORTED, not hidden by a removal reason) and indexed_since. True with 5 or more; with 1 to 4 only when indexed_since is set; never with 0. For a destination never counted yet, true only when indexed_since is set. Reading a page never asks the search index, so the value changes with the next count run, not with each location change. A count run sets indexed_since for destinations with 5 or more; the indexed-since backfill sets it for the destination pages from before the switch."
       required:
         - "id"
         - "level"
         - "countryCode"
         - "permalinks"
         - "modified"
+        - "isIndexable"
+    BackfillDestinationIndexedSinceRequest:
+      type: "object"
+      properties:
+        permalinks:
+          type: "array"
+          minItems: 1
+          maxItems: 500
+          description: "Website paths with language, such as /nl/nederland/zeeland."
+          items:
+            type: "string"
+      required:
+        - "permalinks"
+    CountDestinationLocationsResponse:
+      type: "object"
+      properties:
+        counted:
+          type: "integer"
+          description: "The number of destinations whose locations were counted; a region or city without an OSM id is skipped."
+        changed:
+          type: "integer"
+          description: "The number of counted destinations whose stored count changed in this run, including the ones counted for the first time."
+        marked:
+          type: "integer"
+          description: "The number of destinations that got indexed_since in this run because they have 5 or more locations; ones that already had it are not counted."
+      required:
+        - "counted"
+        - "changed"
+        - "marked"
+    BackfillDestinationIndexedSinceResponse:
+      type: "object"
+      properties:
+        resolved:
+          type: "integer"
+          description: "The number of distinct destinations the paths matched; several paths to one destination count once."
+        marked:
+          type: "integer"
+          description: "The number of destinations that got indexed_since in this call; ones that already had it are not counted."
+        unmatched:
+          type: "array"
+          description: "The paths that matched no destination."
+          items:
+            type: "string"
+      required:
+        - "resolved"
+        - "marked"
+        - "unmatched"
     ListDestinationSitemapPageResponse:
       type: "object"
       properties:
