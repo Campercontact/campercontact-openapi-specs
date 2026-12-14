@@ -8843,7 +8843,7 @@ paths:
           description: "The fetch or the render failed. The queue delivers the message again, and after 5 attempts moves it to the dead-letter queue."
   /v1/webhooks/destination-map:
     post:
-      description: "POST /v1/webhooks/destination-map <br> Called by the EventBridge Pipe for each message on the destination-map SQS queue, which the app fills (delayed 120 seconds) for the city and the region of a location that is created or moves, and which the dashboard job Backfill destination maps fills, one message per second, with every region, city and custom destination whose map is missing or was rendered with another style or framing version. Renders the destination's map with Magic Lane when its frame or count markers differ from the stored map, as POST /v1/moderation/destinations/{id}/map does. <br> Basic auth with the credentials in the common-api-destination-map-webhook-credentials secret. Must answer within 5 seconds."
+      description: "POST /v1/webhooks/destination-map <br> Called by the EventBridge Pipe for each message on the destination-map SQS queue, which the app fills (delayed 120 seconds) for the city and the region of a location that is created or moves, and which the dashboard job Backfill destination maps fills, one message per second, with every region, city and custom destination whose map is missing or was rendered with another style or framing version (with Only indexable destinations ticked, only those whose isIndexable is true). Renders the destination's map with Magic Lane when its frame or count markers differ from the stored map, as POST /v1/moderation/destinations/{id}/map does. <br> Basic auth with the credentials in the common-api-destination-map-webhook-credentials secret. Must answer within 5 seconds."
       requestBody:
         content:
           application/json:
@@ -9866,6 +9866,31 @@ paths:
                   - type: "array"
                     items:
                       $ref: "#/components/schemas/ErrorMessage"
+        "401":
+          description: "Unauthorized: missing or wrong admin basic auth credentials."
+  /v1/dashboard/destinations/maps/backfill:
+    post:
+      summary: "Queue map renders for destinations without a current map"
+      description: "POST /v1/dashboard/destinations/maps/backfill <br> Form of the admin dashboard. Starts the job Backfill destination maps, which puts every region, city and custom destination without an available map in the current map style and framing version on the destination-map queue, one per second; countries never get a map. With isOnlyIndexable=on, only the destinations whose isIndexable is true (as in the lookup and the sitemap: 5 or more locations at the last BACKFILL_DEST_COUNTS run, 1 to 4 with indexed_since set, never 0; a destination never counted only with indexed_since) are queued. When none of the destinations without a current map has a stored count yet, a run with isOnlyIndexable=on queues nothing and ends FAILED, saying to run BACKFILL_DEST_COUNTS first. The flag is read only from an application/x-www-form-urlencoded body: a request without a body, or with a JSON body such as {\"isOnlyIndexable\": true}, queues every destination without a current map. The job stores the mode in its attribute isOnlyIndexable, and an aborted ticked run says to tick the checkbox again. While a run is still sending heartbeats, a new request redirects to that run instead of starting one, whatever isOnlyIndexable says. <br> Requires BASIC_AUTH_ADMIN_NAME authentication."
+      tags:
+        - Destinations
+      security:
+        - basicAuth: []
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: "object"
+              properties:
+                isOnlyIndexable:
+                  type: "string"
+                  enum:
+                    - "on"
+                  description: "The checkbox Only indexable destinations. on queues only indexable destinations; any other value or leaving it out queues every destination without a current map."
+      responses:
+        "302":
+          description: "Redirect to /v1/dashboard/jobs/{id} of the started run, or of the run that is still going."
         "401":
           description: "Unauthorized: missing or wrong admin basic auth credentials."
   /v1/dashboard/status:
