@@ -9802,6 +9802,39 @@ paths:
                 type: "array"
                 items:
                   $ref: "#/components/schemas/ErrorMessage"
+  /v1/dashboard/import/data:
+    post:
+      summary: "Start an import or backfill job from the dashboard import page"
+      description: "POST /v1/dashboard/import/data <br> Starts the job of the given sourceType (a JobStatus type code) in the background and redirects to the jobs overview; progress and the end status show on the job page. The types BACKFILL_DESTINATIONS, BACKFILL_DEST_COUNTS, REINDEX_ALL_LOCATIONS and UPDATE_LOCATION_RATINGS need no file: a missing or empty file part is read as empty input (REINDEX_ALL_LOCATIONS reads an optional location type from it). Every other type needs a file part; an empty one starts the job with no rows. <br> Requires BASIC_AUTH_ADMIN_NAME authentication."
+      security:
+        - basicAuth: []
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: "object"
+              properties:
+                sourceType:
+                  type: "string"
+                  description: "The JobStatus type code of the job, such as BACKFILL_DEST_COUNTS or LOCATION_IMPORT. An unknown code is read as UNKNOWN: with a file part the request still redirects but no job starts; without one it answers 400 (Missing file for UNKNOWN)."
+                file:
+                  type: "string"
+                  format: "binary"
+                  description: "The file to import, at most 1 GiB. Optional only for the types that need no file."
+              required:
+                - "sourceType"
+        required: true
+      responses:
+        "302":
+          description: "Found: redirects to /v1/dashboard/jobs. The job starts in the background; for a sourceType no import handler takes (UNKNOWN, or a type started from its own dashboard page) no job starts and nothing shows on the jobs page."
+        "400":
+          description: "Bad Request, plain text with the reason: sourceType is missing, or the file part is missing for a type that reads a file."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "401":
+          description: "Unauthorized: missing or wrong admin basic auth credentials."
   /v1/dashboard/destinations/indexed-since/backfill:
     post:
       summary: "Mark destination pages from before the switch as indexed"
@@ -9835,25 +9868,6 @@ paths:
                       $ref: "#/components/schemas/ErrorMessage"
         "401":
           description: "Unauthorized: missing or wrong admin basic auth credentials."
-  /v1/dashboard/destinations/location-counts:
-    post:
-      summary: "Count and store the locations of every destination"
-      description: "POST /v1/dashboard/destinations/location-counts <br> Counts the visible locations (POI, status ACTIVE, NEW or IMPORTED, not hidden by a removal reason) of every destination in the search index, 1000 destinations at a time, and stores each count. Destinations with 5 or more that have no indexed_since get it now. Only rows whose count changed are written, and neither write changes modified. The lookup and the sitemap read the stored count, so this is the only place that counts. The first run is the initial backfill; later runs keep the counts current. <br> Requires BASIC_AUTH_ADMIN_NAME authentication."
-      tags:
-        - Destinations
-      security:
-        - basicAuth: []
-      responses:
-        "200":
-          description: "OK"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CountDestinationLocationsResponse"
-        "401":
-          description: "Unauthorized: missing or wrong admin basic auth credentials."
-        "500":
-          description: "The search index failed; no body, as for every dashboard route. The pages counted before the failure keep their new counts; a rerun counts everything again."
   /v1/dashboard/status:
     get:
       summary: "Dashboard page with the API's runtime configuration"
@@ -12513,7 +12527,7 @@ components:
             $ref: "#/components/schemas/LookupDestinationChildResponse"
         isIndexable:
           type: "boolean"
-          description: "Whether search engines may index the page, from the location count stored by the last run of POST /v1/dashboard/destinations/location-counts (visible locations: POI, status ACTIVE, NEW or IMPORTED, not hidden by a removal reason) and indexed_since. True with 5 or more; with 1 to 4 only when indexed_since is set; never with 0. For a destination never counted yet, true only when indexed_since is set. Reading a page never asks the search index, so the value changes with the next count run, not with each location change. A count run sets indexed_since for destinations with 5 or more; the indexed-since backfill sets it for the destination pages from before the switch."
+          description: "Whether search engines may index the page, from the location count stored by the last run of the dashboard job BACKFILL_DEST_COUNTS that counted this destination (a run that stopped before reaching it, or a region or city without an OSM id, leaves the earlier count) (visible locations: POI, status ACTIVE, NEW or IMPORTED, not hidden by a removal reason) and indexed_since. True with 5 or more; with 1 to 4 only when indexed_since is set; never with 0. For a destination never counted yet, true only when indexed_since is set. Reading a page never asks the search index, so the value changes with the next count run, not with each location change. A count run sets indexed_since for destinations with 5 or more; the indexed-since backfill sets it for the destination pages from before the switch."
       required:
         - "id"
         - "level"
@@ -12908,7 +12922,7 @@ components:
           format: "date-time"
         isIndexable:
           type: "boolean"
-          description: "Whether search engines may index the page, from the location count stored by the last run of POST /v1/dashboard/destinations/location-counts (visible locations: POI, status ACTIVE, NEW or IMPORTED, not hidden by a removal reason) and indexed_since. True with 5 or more; with 1 to 4 only when indexed_since is set; never with 0. For a destination never counted yet, true only when indexed_since is set. Reading a page never asks the search index, so the value changes with the next count run, not with each location change. A count run sets indexed_since for destinations with 5 or more; the indexed-since backfill sets it for the destination pages from before the switch."
+          description: "Whether search engines may index the page, from the location count stored by the last run of the dashboard job BACKFILL_DEST_COUNTS that counted this destination (a run that stopped before reaching it, or a region or city without an OSM id, leaves the earlier count) (visible locations: POI, status ACTIVE, NEW or IMPORTED, not hidden by a removal reason) and indexed_since. True with 5 or more; with 1 to 4 only when indexed_since is set; never with 0. For a destination never counted yet, true only when indexed_since is set. Reading a page never asks the search index, so the value changes with the next count run, not with each location change. A count run sets indexed_since for destinations with 5 or more; the indexed-since backfill sets it for the destination pages from before the switch."
       required:
         - "id"
         - "level"
@@ -12928,22 +12942,6 @@ components:
             type: "string"
       required:
         - "permalinks"
-    CountDestinationLocationsResponse:
-      type: "object"
-      properties:
-        counted:
-          type: "integer"
-          description: "The number of destinations whose locations were counted; a region or city without an OSM id is skipped."
-        changed:
-          type: "integer"
-          description: "The number of counted destinations whose stored count changed in this run, including the ones counted for the first time."
-        marked:
-          type: "integer"
-          description: "The number of destinations that got indexed_since in this run because they have 5 or more locations; ones that already had it are not counted."
-      required:
-        - "counted"
-        - "changed"
-        - "marked"
     BackfillDestinationIndexedSinceResponse:
       type: "object"
       properties:
