@@ -227,7 +227,9 @@ paths:
         - $ref: '#/components/parameters/acceptLanguage'
         - in: query
           name: query
-          description: The search query
+          description: >
+            The search query: a location name, a sitecode, or a location id (UUID, case-insensitive).
+            A location id is matched exactly and returns only that location, or nothing.
           schema:
             type: string
       responses:
