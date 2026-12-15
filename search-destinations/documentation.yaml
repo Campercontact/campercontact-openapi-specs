@@ -446,7 +446,7 @@ components:
               allOf:
                 - $ref: "#/components/schemas/DestinationSection"
               description: >
-                "All N camper locations": the first six in the relevance order of `/find`, leaving out the
+                "All N camper locations": the first twelve in the relevance order of `/find`, leaving out the
                 locations in `top`; `total` is N, top spots included, for "Show all N" to `/find`. Because `top`
                 follows the `seed`, so do the cards here. `items` is empty while `total` is not when every location
                 of the region is a top spot.
@@ -565,7 +565,7 @@ components:
               allOf:
                 - $ref: "#/components/schemas/DestinationSection"
               description: >
-                "N camper locations in …": the first six in the relevance order of `/find`; `total` is N, for
+                "N camper locations in …": the first twelve in the relevance order of `/find`; `total` is N, for
                 "View all N" to `/find`. The cards carry `location` for the pins on the hero map.
             outside:
               allOf:
