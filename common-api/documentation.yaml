@@ -9835,6 +9835,34 @@ paths:
                 type: "string"
         "401":
           description: "Unauthorized: missing or wrong admin basic auth credentials."
+  /v1/dashboard/locations/users/locations/create:
+    post:
+      summary: "Create users for locations without a linked user"
+      description: "POST /v1/dashboard/locations/users/locations/create <br> Starts the job CREATE_LOCATIONS_USERS in the background and redirects to the jobs overview. For every open location with a contact email and no linked user, it resolves or creates the user for that email, makes them location manager and publishes LOCATION_USER_ADDED. The event's isPMSOnly is true when the contact email (trimmed, lowercased) is in the uploaded pmsOnlyEmails CSV, false otherwise; without a file every event has isPMSOnly false. <br> Requires BASIC_AUTH_ADMIN_NAME authentication."
+      security:
+        - basicAuth: []
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: "object"
+              properties:
+                pmsOnlyEmails:
+                  type: "string"
+                  format: "binary"
+                  description: "Optional CSV of users that exist in PMS but had no Campercontact account. Needs an email column; separated by , or ; and cells may be double-quoted. Rows with a blank or invalid email are skipped. A file part without a file name is ignored."
+        required: false
+      responses:
+        "302":
+          description: "Found: redirects to /v1/dashboard/jobs. The job starts in the background."
+        "400":
+          description: "Bad Request, plain text with the reason: the uploaded CSV is empty, has no email column or contains no valid email. No job starts."
+          content:
+            text/plain:
+              schema:
+                type: "string"
+        "401":
+          description: "Unauthorized: missing or wrong admin basic auth credentials."
   /v1/dashboard/destinations/indexed-since/backfill:
     post:
       summary: "Mark destination pages from before the switch as indexed"
