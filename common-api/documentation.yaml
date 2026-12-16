@@ -6952,7 +6952,7 @@ paths:
     get:
       summary: "Retrieve Agent Location"
       description: >-
-        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, status, type and subscription, its version
+        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, amenities, max camper length, capacity, max stay, status, type and subscription, its version
         and whether the agent must leave it alone (handsOff). Send version as expectedVersion when editing. Skip the
         location when handsOff.isBlocked is true.
       parameters:
@@ -6992,7 +6992,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
     patch:
       operationId: edit_location
-      summary: Edit a location's contact details or price periods
+      summary: Edit a location's contact details, price periods, amenities, max camper length, capacity or max stay
       description: >-
         Send only the fields to change, each with one evidence entry, and the version from get_location as
         expectedVersion. A field that is empty on the location is written. A field that already has another value is
@@ -7021,8 +7021,10 @@ paths:
         "400":
           description: >-
             The request is invalid: a required field is missing, a value is blank or invalid (email, phone, website,
-            price periods, a day that does not exist, a negative price or one above 1000000), evidence names a field outside contact.email, contact.phone, contact.website and pricePeriods,
-            or a field sent has no evidence entry: a bare ErrorMessage array. A body that is not valid JSON or misses
+            price periods, a day that does not exist, a negative price or one above 1000000, an amenity type that does
+            not exist or is sent twice, a priceStatus other than free, unpaid, paid or unknown, free or paid on a type without
+            a price status, ampere on a type other than electricity or not above 0, a maxCamperLengthMeters or
+            maxStayHours outside the allowed values, a maxCapacity not above 0), evidence names a field that was not sent, or a field sent has no evidence entry: a bare ErrorMessage array. A body that is not valid JSON or misses
             a required field, such as from.month in a price period: an ErrorResponse with code 400.
           content:
             application/json:
@@ -11921,6 +11923,11 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   securitySchemes:
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+      description: "Firebase ID token in the Authorization header."
     basicAuth:
       type: "http"
       scheme: "basic"
@@ -11990,7 +11997,7 @@ components:
         - "distanceMeters"
     RetrieveAgentLocationResponse:
       type: object
-      required: [siteCode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods]
+      required: [siteCode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours]
       properties:
         siteCode:
           type: string
@@ -12035,6 +12042,43 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentPricePeriod"
+        amenities:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentLocationAmenity"
+        maxCamperLengthMeters:
+          type: string
+          enum: [unknown, unlimited, 5m, 6m, 7m, 8m, 9m, 10m, 11m, 12m]
+          description: >-
+            unknown when no length is stored (an edit is then written) or when the stored length is not one of the
+            listed values (an edit then becomes a change request).
+        maxCapacity:
+          type: integer
+          nullable: true
+          description: The number of camper spots. Null when none is stored, or 0 is stored; an edit is then written.
+        maxStayHours:
+          type: string
+          enum: [unknown, forbidden, unlimited, 12h, 17h, 1d, 2d, 3d, 4d, 5d, 6d, 7d]
+          description: >-
+            unknown when no stay is stored (an edit is then written) or when the stored hours are not one of the
+            listed values (an edit then becomes a change request).
+    AgentLocationAmenity:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+        priceStatus:
+          type: string
+          nullable: true
+          description: >-
+            free, paid or unknown. Null when the amenity type has no price status; unknown when it has one but none is
+            stored.
+        ampere:
+          type: integer
+          format: int32
+          nullable: true
+          description: Null when no ampere is stored.
     AgentHandsOff:
       type: object
       required: [isBlocked, reasons]
@@ -12107,6 +12151,32 @@ components:
             price periods as they are. February 29 is stored as February 28.
           items:
             $ref: "#/components/schemas/AgentEditPricePeriod"
+        amenities:
+          type: array
+          nullable: true
+          minItems: 1
+          description: >-
+            Amenities to add or change, one entry per type. Amenities not listed stay as they are; this edit cannot
+            remove an amenity. Omit, or send null, to leave amenities as they are.
+          items:
+            $ref: "#/components/schemas/AgentEditAmenity"
+        maxCamperLengthMeters:
+          type: string
+          nullable: true
+          description: >-
+            The maximum camper length: unlimited, 5m, 6m, 7m, 8m, 9m, 10m, 11m or 12m. Null when not sent; omit it, or
+            send null, to leave it as it is.
+        maxCapacity:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: The number of camper spots, above 0. Null when not sent; omit it, or send null, to leave it as it is.
+        maxStayHours:
+          type: string
+          nullable: true
+          description: >-
+            The maximum stay: forbidden, unlimited, 12h, 17h, 1d, 2d, 3d, 4d, 5d, 6d or 7d. Null when not sent; omit
+            it, or send null, to leave it as it is.
         evidence:
           type: array
           description: Exactly one entry per field sent, and none for a field not sent.
@@ -12153,13 +12223,38 @@ components:
           maximum: 1000000
           nullable: true
           description: Tourist tax per night in the location's currency, rounded to cents, between 0 and 1000000. Null when unknown; 0 means none.
+    AgentEditAmenity:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [dischargeWasteWater, dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer,
+            internet, passerByAmenities, playground, garbageContainer, dogsAllowed, campingBehaviour, nudism,
+            wheelchairFriendly, rollsService, swimmingPool, bicycleRental, campfire, shopOrKiosk, adultsOnly]
+        priceStatus:
+          type: string
+          nullable: true
+          description: >-
+            Whether the amenity costs extra: free, paid or unknown. free and paid only for dischargeWasteWater, dischargeToilet, water,
+            electricity, toilet, shower, clothesWashDry, tumbleDryer, internet and passerByAmenities. Null or unknown
+            keeps the stored price status; a new amenity of one of those types is then stored as unknown.
+        ampere:
+          type: integer
+          format: int32
+          minimum: 1
+          nullable: true
+          description: Electricity only. Null keeps the stored ampere; for new electricity it is stored without one.
     AgentFieldEvidence:
       type: object
       required: [field, sourceUrl, evidence, confidence]
       properties:
         field:
           type: string
-          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+          description: >-
+            contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
+            maxStayHours, or amenities.<type>
+            for an amenity, such as amenities.water.
         sourceUrl:
           type: string
           description: The page the value was found on.
@@ -12188,7 +12283,10 @@ components:
       properties:
         field:
           type: string
-          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+          description: >-
+            contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
+            maxStayHours, or amenities.<type>
+            for an amenity, such as amenities.water.
         status:
           type: string
           enum: [written, changeRequested, unchanged]
@@ -12289,9 +12387,9 @@ components:
         priceStatus:
           type: string
           nullable: true
-          enum: [unpaid, paid, unknown]
+          enum: [free, unpaid, paid, unknown]
           description: >-
-            unpaid means free. Null or omitted is stored as unknown. Only kept for dischargeWasteWater,
+            free and unpaid both mean free. Null or omitted is stored as unknown. Only kept for dischargeWasteWater,
             dischargeToilet, water, electricity, toilet, shower, clothesWashDry, tumbleDryer, internet and
             passerByAmenities; stored as null for the others.
         ampere:
@@ -12373,13 +12471,18 @@ components:
           description: The location's site code. Null when the location no longer exists or has no site code.
         field:
           type: string
-          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+          description: >-
+            contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
+            maxStayHours, or amenities.<type>
+            for an amenity, such as amenities.water.
         oldValue:
           type: string
           nullable: true
           description: >-
             The value before this write. Null when the field was empty. Price periods are a JSON array as text,
-            sorted by start date, with amounts in EUR.
+            sorted by start date, with amounts in EUR. An amenity is a JSON object as text with type, priceStatus and
+            ampere, as get_location returns it; null when the location did not have that amenity. maxCamperLengthMeters and maxStayHours hold the stored value, so a value get_location shows as unknown
+            appears here as stored, such as 14m or 36h.
         newValue:
           type: string
           nullable: true
@@ -12447,8 +12550,11 @@ components:
           description: The location's site code. Null when the location no longer exists or has no site code.
         field:
           type: string
-          enum: [contact.email, contact.phone, contact.website, pricePeriods, possiblyClosed]
-          description: possiblyClosed for a change request filed by flag_possibly_closed.
+          description: >-
+            contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
+            maxStayHours, or amenities.<type>
+            for an amenity, such as amenities.water; possiblyClosed for a change request filed by
+            flag_possibly_closed.
         changeRequestId:
           type: string
           description: The id edit_location or flag_possibly_closed returned.
@@ -12495,7 +12601,10 @@ components:
           description: The location's site code. Null when the location no longer exists or has no site code.
         field:
           type: string
-          enum: [contact.email, contact.phone, contact.website, pricePeriods]
+          description: >-
+            contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
+            maxStayHours, or amenities.<type>
+            for an amenity, such as amenities.water.
         reason:
           type: string
           enum: [changedSinceRun, alreadyAtOldValue, handsOff, locationDeleted]
