@@ -14646,7 +14646,7 @@ components:
       type: "object"
       description: "Timeline data for location creation activities"
       properties:
-        siteCode:
+        sitecode:
           type: "string"
           nullable: true
           description: "Site code of the location"
