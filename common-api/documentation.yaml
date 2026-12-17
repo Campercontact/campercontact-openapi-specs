@@ -7007,7 +7007,7 @@ paths:
     get:
       summary: "Retrieve Agent Location"
       description: >-
-        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, amenities, max camper length, capacity, max stay, status, type and subscription, its version
+        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, amenities, max camper length, capacity, max stay, status, type and subscription, how many host photo slots are left, its version
         and whether the agent must leave it alone (handsOff). Send version as expectedVersion when editing. Skip the
         location when handsOff.isBlocked is true.
       parameters:
@@ -7121,7 +7121,8 @@ paths:
         Downloads the image at url on the server and adds it to the location as its last host photo, with
         attribution shown as the photo's credit line. Host photos are shown before community photos, so on a location
         without host photos this one becomes the main photo. A location holds at most as many host photos as its
-        subscription allows: 5 for free. Use it only for a photo from the owner's own site or another source that
+        subscription allows; check photoCounts.hostSlotsLeft from get_location first and, when it is 0, skip the location
+        and tell the user it is full. Use it only for a photo from the owner's own site or another source that
         allows reuse, and name that source in attribution. url must be the image itself, not the page it is on:
         an https address on a public host, at most 25 MB, in JPEG, PNG, WebP, HEIC or HEIF. On 409 the location
         already has this url or no room for another host photo, so skip it. On 403 with code 15007, skip the location. A photo cannot be reordered
@@ -12136,7 +12137,7 @@ components:
         - "distanceMeters"
     RetrieveAgentLocationResponse:
       type: object
-      required: [siteCode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours]
+      required: [siteCode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours, photoCounts]
       properties:
         siteCode:
           type: string
@@ -12201,6 +12202,28 @@ components:
           description: >-
             unknown when no stay is stored (an edit is then written) or when the stored hours are not one of the
             listed values (an edit then becomes a change request).
+        photoCounts:
+          $ref: "#/components/schemas/AgentLocationPhotoCounts"
+    AgentLocationPhotoCounts:
+      type: object
+      required: [hostCount, hostLimit, hostSlotsLeft, communityCount]
+      properties:
+        hostCount:
+          type: integer
+          description: >-
+            Host photos on the location, counted up to hostLimit: a location that holds more than its subscription
+            allows, for example after a downgrade, shows hostLimit.
+        hostLimit:
+          type: integer
+          description: The most host photos the location's subscription allows; add_location_photo applies the same limit.
+        hostSlotsLeft:
+          type: integer
+          description: >-
+            hostLimit minus hostCount. When 0, add_location_photo returns 409 with code 15013, so skip the location
+            and tell the user it already has its maximum of hostLimit host photos.
+        communityCount:
+          type: integer
+          description: Photos users added to the location; they do not count towards hostLimit.
     AgentLocationAmenity:
       type: object
       required: [type]
