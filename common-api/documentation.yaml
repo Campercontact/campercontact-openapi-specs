@@ -4813,7 +4813,7 @@ paths:
                   $ref: "#/components/schemas/AuditLogResponse"
   /v1/locations/{locationId}/edit-history:
     get:
-      description: "GET /v1/locations/{locationId}/edit-history <br> A page of the location's edits, newest first, with readable per-field changes, the actor of each edit and, for agent edits, the run and per-field evidence. Built from the location's audit rows (entity LOCATION); photo rows the agent writes are not included. Names are not returned for actors and proposers whose role is OWNER; a staff member who also owns the location is shown with their staff role and name. Counts cover the whole history and ignore actorKind. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
+      description: "GET /v1/locations/{locationId}/edit-history <br> A page of the location's edits, newest first, with readable per-field changes, the actor of each edit and, for agent edits, the run and per-field evidence. Built from the location's audit rows: entity LOCATION, and entity MEDIA for the photos the agent added with add_location_photo or removed with revert_run, which count as AGENT rows. Names are not returned for actors and proposers whose role is OWNER; a staff member who also owns the location is shown with their staff role and name. Counts cover the whole history and ignore actorKind. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
       parameters:
         - name: "locationId"
           in: "path"
@@ -14968,7 +14968,7 @@ components:
       properties:
         path:
           type: "string"
-          description: "Dotted path relative to the location data, e.g. contactDetails.email, address.metadata.lastSync. A list item with a natural key gets the key as a segment: amenities.{type}, media.{id}, translatedPermalinks.{locale}, partnerLinks.{locale}, prices.{MM-DD_MM-DD}. Items of a plain list (surroundings, terrain) keep the list path. type and subscriptionType keep their top-level name. created and modified are never reported."
+          description: "Dotted path relative to the location data, e.g. contactDetails.email, address.metadata.lastSync. A list item with a natural key gets the key as a segment: amenities.{type}, media.{id}, translatedPermalinks.{locale}, partnerLinks.{locale}, prices.{MM-DD_MM-DD}. Items of a plain list (surroundings, terrain) keep the list path. type and subscriptionType keep their top-level name. created and modified are never reported. An agent photo row is one change at media.{mediaId}, ADDED or REMOVED, with before and after holding mediaId, sourceUrl and attribution."
         kind:
           type: "string"
           enum:
@@ -14992,6 +14992,9 @@ components:
         isTechnical:
           type: "boolean"
           description: "True for address.metadata.*, translatedPermalinks*, rating, numberOfRatings, limits.unlimitedStay, limits.camperLengthUnlimited and location.lon."
+        isAutomatic:
+          type: "boolean"
+          description: "True when the address sync that the save re-ran wrote this field, not the row's actor: the row's actor kind is not SYSTEM, the same row changed address.metadata.lastSync, and path is at or below address.translatedProvince, address.translatedCity, address.translatedCountry, address.metadata or translatedPermalinks. False for translatedPermalinks* when the same row also changed name, because a rename rebuilds the permalinks too. Always false in SYSTEM rows (systemChange already says SYNC there, although the Automatisch filter chip lists them) and in MEDIA rows. Independent of isTechnical: address.metadata.* and translatedPermalinks* are technical in every row."
         evidence:
           allOf:
             - $ref: "#/components/schemas/EditHistoryEvidenceResponse"
@@ -15001,6 +15004,7 @@ components:
         - "path"
         - "kind"
         - "isTechnical"
+        - "isAutomatic"
     EditHistoryEvidenceResponse:
       type: "object"
       properties:
