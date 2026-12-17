@@ -10436,7 +10436,7 @@ paths:
   /v1/organisations:
     get:
       summary: "List organisations"
-      description: "GET /v1/organisations <br> Every organisation for the public overview page, ordered by name ignoring case, each with its description in every stored language, logo and number of active locations. No search and no paging; the response is an object so optional offset/limit/total can be added later without breaking clients. <br> Public, and cached with the app's default GET headers."
+      description: "GET /v1/organisations <br> Every organisation for the public overview page, ordered by name ignoring case, each with its short description, payoff and description in every stored language, logo and number of active locations. No search and no paging; the response is an object so optional offset/limit/total can be added later without breaking clients. <br> Public, and cached with the app's default GET headers."
       tags:
         - Organisations
       responses:
@@ -10449,7 +10449,7 @@ paths:
   /v1/organisations/{slug}:
     get:
       summary: "Get an organisation by slug"
-      description: "GET /v1/organisations/{slug} <br> One organisation for its public page: name, website, description in every stored language, logo and the number of active locations linked to it. <br> Public, and cached with the app's default GET headers."
+      description: "GET /v1/organisations/{slug} <br> One organisation for its public page: name, website, short description, payoff and description in every stored language, logo and the number of active locations linked to it. <br> Public, and cached with the app's default GET headers."
       tags:
         - Organisations
       parameters:
@@ -10504,7 +10504,7 @@ paths:
                 type: "string"
     post:
       summary: "Create an organisation"
-      description: "POST /v1/moderation/organisations <br> Creates an organisation without a logo; upload one afterwards with request-upload and PUT /v1/moderation/organisations/{id}. name and url are trimmed, a blank url is stored as null, description texts are trimmed and blank ones dropped. The slug is made from the name (the same slugification as destination slugs) and is the organisation's page path segment, so it must be unique. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      description: "POST /v1/moderation/organisations <br> Creates an organisation without a logo; upload one afterwards with request-upload and PUT /v1/moderation/organisations/{id}. name and url are trimmed, a blank url is stored as null, shortDescription, payoff and description texts are trimmed and blank ones dropped. The slug is made from the name (the same slugification as destination slugs) and is the organisation's page path segment, so it must be unique. <br> Only for CC_LOCATION_ADMIN (internal staff)."
       tags:
         - Organisations
       security:
@@ -10547,7 +10547,7 @@ paths:
   /v1/moderation/organisations/{id}:
     get:
       summary: "Get one organisation"
-      description: "GET /v1/moderation/organisations/{id} <br> One organisation with its description in every stored language, its logo and its number of linked locations. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      description: "GET /v1/moderation/organisations/{id} <br> One organisation with its short description, payoff and description in every stored language, its logo and its number of linked locations. <br> Only for CC_LOCATION_ADMIN (internal staff)."
       tags:
         - Organisations
       security:
@@ -10586,7 +10586,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
     put:
       summary: "Update an organisation"
-      description: "PUT /v1/moderation/organisations/{id} <br> Writes the whole edit form: every key is required, and name, url, description and logoMediaId replace the stored values; the slug is made from the name again. A new logoMediaId must be a mediaId from request-upload of this organisation whose PUT to S3 succeeded: it becomes available and the logo when the save commits, and the replaced logo is deleted. null removes and deletes the logo; sending the current logoMediaId keeps it. <br> Only for CC_LOCATION_ADMIN (internal staff)."
+      description: "PUT /v1/moderation/organisations/{id} <br> Writes the whole edit form: every key is required, and name, url, shortDescription, payoff, description and logoMediaId replace the stored values (texts trimmed, blank ones dropped); the slug is made from the name again. A new logoMediaId must be a mediaId from request-upload of this organisation whose PUT to S3 succeeded: it becomes available and the logo when the save commits, and the replaced logo is deleted. null removes and deletes the logo; sending the current logoMediaId keeps it. <br> Only for CC_LOCATION_ADMIN (internal staff)."
       tags:
         - Organisations
       security:
@@ -17164,8 +17164,15 @@ components:
           type: ["string", "null"]
           description: "Website; null when none was given."
           example: "https://europe.huttopia.com"
+        shortDescription:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A one or two sentence intro per language; empty when none was given."
+        payoff:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A tagline per language; empty when none was given."
         description:
           $ref: "#/components/schemas/MultiLanguageField"
+          description: "The full description per language; empty when none was given."
         logoMediaId:
           type: ["string", "null"]
           format: "uuid"
@@ -17188,6 +17195,8 @@ components:
         - "name"
         - "slug"
         - "url"
+        - "shortDescription"
+        - "payoff"
         - "description"
         - "logoMediaId"
         - "logoUrl"
@@ -17222,8 +17231,15 @@ components:
           type: ["string", "null"]
           description: "Website; null when none was given."
           example: "https://www.svr.nl"
+        shortDescription:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A one or two sentence intro per language; empty when none was given."
+        payoff:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A tagline per language; empty when none was given."
         description:
           $ref: "#/components/schemas/MultiLanguageField"
+          description: "The full description per language; empty when none was given."
         logoUrl:
           type: ["string", "null"]
           description: "The logo through the images host; null when the organisation has no logo. Without a width query parameter the image scaler serves its smallest width."
@@ -17236,6 +17252,8 @@ components:
         - "name"
         - "slug"
         - "url"
+        - "shortDescription"
+        - "payoff"
         - "description"
         - "logoUrl"
         - "locationCount"
@@ -17258,8 +17276,15 @@ components:
           type: ["string", "null"]
           description: "Website; null when none was given."
           example: "https://www.svr.nl"
+        shortDescription:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A one or two sentence intro per language; empty when none was given."
+        payoff:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A tagline per language; empty when none was given."
         description:
           $ref: "#/components/schemas/MultiLanguageField"
+          description: "The full description per language; empty when none was given."
         logoUrl:
           type: ["string", "null"]
           description: "The logo through the images host; null when the organisation has no logo. Without a width query parameter the image scaler serves its smallest width."
@@ -17272,6 +17297,8 @@ components:
         - "name"
         - "slug"
         - "url"
+        - "shortDescription"
+        - "payoff"
         - "description"
         - "logoUrl"
         - "locationCount"
@@ -17293,8 +17320,15 @@ components:
           type: ["string", "null"]
           description: "Website; null when none was given."
           example: "https://europe.huttopia.com"
+        shortDescription:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A one or two sentence intro per language; empty when none was given."
+        payoff:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A tagline per language; empty when none was given."
         description:
           $ref: "#/components/schemas/MultiLanguageField"
+          description: "The full description per language; empty when none was given."
         logoMediaId:
           type: ["string", "null"]
           format: "uuid"
@@ -17317,6 +17351,8 @@ components:
         - "name"
         - "slug"
         - "url"
+        - "shortDescription"
+        - "payoff"
         - "description"
         - "logoMediaId"
         - "logoUrl"
@@ -17341,8 +17377,15 @@ components:
           type: ["string", "null"]
           description: "Website; null when none was given."
           example: "https://europe.huttopia.com"
+        shortDescription:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A one or two sentence intro per language; empty when none was given."
+        payoff:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "A tagline per language; empty when none was given."
         description:
           $ref: "#/components/schemas/MultiLanguageField"
+          description: "The full description per language; empty when none was given."
         logoMediaId:
           type: ["string", "null"]
           format: "uuid"
@@ -17365,6 +17408,8 @@ components:
         - "name"
         - "slug"
         - "url"
+        - "shortDescription"
+        - "payoff"
         - "description"
         - "logoMediaId"
         - "logoUrl"
@@ -17424,6 +17469,14 @@ components:
           type: ["string", "null"]
           maxLength: 500
           description: "An absolute http or https URL with a host. Optional; null or blank stores none."
+        shortDescription:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "Optional. Keys nl, de, fr, es, en, it; at most 500 characters each, counted after trimming; blank texts are dropped."
+          default: {}
+        payoff:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "Optional. Keys nl, de, fr, es, en, it; at most 200 characters each, counted after trimming; blank texts are dropped."
+          default: {}
         description:
           $ref: "#/components/schemas/MultiLanguageField"
           description: "Optional. Keys nl, de, fr, es, en, it; at most 5000 characters each; blank texts are dropped."
@@ -17440,6 +17493,12 @@ components:
           type: ["string", "null"]
           maxLength: 500
           description: "An absolute http or https URL with a host; null or blank removes the website."
+        shortDescription:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "Replaces every stored language. Keys nl, de, fr, es, en, it; at most 500 characters each, counted after trimming; blank texts are dropped."
+        payoff:
+          $ref: "#/components/schemas/MultiLanguageField"
+          description: "Replaces every stored language. Keys nl, de, fr, es, en, it; at most 200 characters each, counted after trimming; blank texts are dropped."
         description:
           $ref: "#/components/schemas/MultiLanguageField"
           description: "Replaces every stored language. Keys nl, de, fr, es, en, it; at most 5000 characters each; blank texts are dropped."
@@ -17450,6 +17509,8 @@ components:
       required:
         - "name"
         - "url"
+        - "shortDescription"
+        - "payoff"
         - "description"
         - "logoMediaId"
     LocationOrganisationResponse:
@@ -17464,9 +17525,9 @@ components:
         slug:
           type: "string"
           description: "The organisation's page path segment, unique among organisations."
-        description:
+        shortDescription:
           $ref: "#/components/schemas/MultiLanguageField"
-          description: "The organisation's description per language, as entered in moderation; empty when none was given."
+          description: "The organisation's short description per language, as entered in moderation; empty when none was given. The payoff and the full description are only on the organisation endpoints."
         logoUrl:
           type: ["string", "null"]
           description: "The logo through the images host; null when the organisation has no logo."
@@ -17474,7 +17535,7 @@ components:
         - "id"
         - "name"
         - "slug"
-        - "description"
+        - "shortDescription"
         - "logoUrl"
     CreateUpdateReplyRequest:
       type: "object"
