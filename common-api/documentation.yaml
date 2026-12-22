@@ -4811,61 +4811,6 @@ paths:
                 type: "array"
                 items:
                   $ref: "#/components/schemas/AuditLogResponse"
-  /v1/locations/{locationId}/edit-history:
-    get:
-      description: "GET /v1/locations/{locationId}/edit-history <br> A page of the location's edits, newest first, with readable per-field changes, the actor of each edit and, for agent edits, the run and per-field evidence. Built from the location's audit rows: entity LOCATION, and entity MEDIA for the photos the agent added with add_location_photo or removed with revert_run, which count as AGENT rows. Names are not returned for actors and proposers whose role is OWNER; a staff member who also owns the location is shown with their staff role and name. Counts cover the whole history and ignore actorKind. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
-      parameters:
-        - name: "locationId"
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-            format: "uuid"
-        - name: "actorKind"
-          in: "query"
-          required: false
-          description: "Comma-separated actor kinds; only edits by one of them. All edits when absent. The filter chips map to PERSON,CHANGE_REQUEST (Personen), AGENT (AI-agents) and SYSTEM (Automatisch)."
-          schema:
-            type: "string"
-          example: "PERSON,CHANGE_REQUEST"
-        - name: "page"
-          in: "query"
-          required: false
-          description: "Zero-based page number. Defaults to 0."
-          schema:
-            type: "integer"
-            format: "int32"
-            minimum: 0
-        - name: "size"
-          in: "query"
-          required: false
-          description: "Entries per page, 1 to 100. Defaults to 25."
-          schema:
-            type: "integer"
-            format: "int32"
-            minimum: 1
-            maximum: 100
-      responses:
-        "200":
-          description: "OK"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ListEditHistoryResponse"
-        "400":
-          description: "Validation error: locationId is not a UUID, actorKind holds an unknown kind, page is not an integer of 0 or more, or size is not an integer from 1 to 100."
-          content:
-            application/json:
-              schema:
-                type: "array"
-                items:
-                  $ref: "#/components/schemas/ErrorMessage"
-        "403":
-          description: "Forbidden: the caller is not signed in or has none of the moderator roles."
-          content:
-            text/plain:
-              schema:
-                type: "string"
   /v1/me:
     delete:
       description: "DELETE /v1/me <br> Deletes the user <br> Response: <br> - 200\
@@ -7007,7 +6952,7 @@ paths:
     get:
       summary: "Retrieve Agent Location"
       description: >-
-        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, amenities, max camper length, capacity, max stay, status, type and subscription, how many host photo slots are left, its version
+        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, amenities, max camper length, capacity, max stay, status, type and subscription, its version
         and whether the agent must leave it alone (handsOff). Send version as expectedVersion when editing. Skip the
         location when handsOff.isBlocked is true.
       parameters:
@@ -7121,8 +7066,7 @@ paths:
         Downloads the image at url on the server and adds it to the location as its last host photo, with
         attribution shown as the photo's credit line. Host photos are shown before community photos, so on a location
         without host photos this one becomes the main photo. A location holds at most as many host photos as its
-        subscription allows; check photoCounts.hostSlotsLeft from get_location first and, when it is 0, skip the location
-        and tell the user it is full. Use it only for a photo from the owner's own site or another source that
+        subscription allows: 5 for free. Use it only for a photo from the owner's own site or another source that
         allows reuse, and name that source in attribution. url must be the image itself, not the page it is on:
         an https address on a public host, at most 25 MB, in JPEG, PNG, WebP, HEIC or HEIF. On 409 the location
         already has this url or no room for another host photo, so skip it. On 403 with code 15007, skip the location. A photo cannot be reordered
@@ -12137,7 +12081,7 @@ components:
         - "distanceMeters"
     RetrieveAgentLocationResponse:
       type: object
-      required: [siteCode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours, photoCounts]
+      required: [siteCode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours]
       properties:
         siteCode:
           type: string
@@ -12202,28 +12146,6 @@ components:
           description: >-
             unknown when no stay is stored (an edit is then written) or when the stored hours are not one of the
             listed values (an edit then becomes a change request).
-        photoCounts:
-          $ref: "#/components/schemas/AgentLocationPhotoCounts"
-    AgentLocationPhotoCounts:
-      type: object
-      required: [hostCount, hostLimit, hostSlotsLeft, communityCount]
-      properties:
-        hostCount:
-          type: integer
-          description: >-
-            Host photos on the location, counted up to hostLimit: a location that holds more than its subscription
-            allows, for example after a downgrade, shows hostLimit.
-        hostLimit:
-          type: integer
-          description: The most host photos the location's subscription allows; add_location_photo applies the same limit.
-        hostSlotsLeft:
-          type: integer
-          description: >-
-            hostLimit minus hostCount. When 0, add_location_photo returns 409 with code 15013, so skip the location
-            and tell the user it already has its maximum of hostLimit host photos.
-        communityCount:
-          type: integer
-          description: Photos users added to the location; they do not count towards hostLimit.
     AgentLocationAmenity:
       type: object
       required: [type]
@@ -14724,7 +14646,7 @@ components:
       type: "object"
       description: "Timeline data for location creation activities"
       properties:
-        sitecode:
+        siteCode:
           type: "string"
           nullable: true
           description: "Site code of the location"
@@ -14869,244 +14791,6 @@ components:
         - "description"
         - "created"
         - "diffs"
-    EditHistoryActorKind:
-      type: "string"
-      description: "PERSON: a user edited the location directly. CHANGE_REQUEST: a moderator approved a proposed change. AGENT: the AI agent (campercontact-ai, stored as mcp_agent) edited directly. SYSTEM: an import, address sync or other automatic job."
-      enum:
-        - "PERSON"
-        - "CHANGE_REQUEST"
-        - "AGENT"
-        - "SYSTEM"
-    EditHistoryPersonRole:
-      type: "string"
-      description: "ADMIN for the ADMIN role, MODERATOR for any other staff role (MODERATOR, MODERATOR_CHIEF, CUSTOMER_SERVICE), OWNER for a user linked to the location who has no staff role."
-      enum:
-        - "ADMIN"
-        - "MODERATOR"
-        - "OWNER"
-    ListEditHistoryResponse:
-      type: "object"
-      properties:
-        entries:
-          type: "array"
-          items:
-            $ref: "#/components/schemas/EditHistoryEntryResponse"
-        counts:
-          $ref: "#/components/schemas/EditHistoryCountsResponse"
-      required:
-        - "entries"
-        - "counts"
-    EditHistoryEntryResponse:
-      type: "object"
-      properties:
-        id:
-          type: "string"
-          format: "uuid"
-          description: "The audit row id."
-        created:
-          type: "string"
-          format: "date-time"
-        actor:
-          $ref: "#/components/schemas/EditHistoryActorResponse"
-        changes:
-          type: "array"
-          items:
-            $ref: "#/components/schemas/EditHistoryFieldChangeResponse"
-        run:
-          allOf:
-            - $ref: "#/components/schemas/EditHistoryRunResponse"
-          nullable: true
-          description: "The agent run that wrote this row. Null when the row has no run id: every non-agent row, and agent rows stored before runs were recorded."
-      required:
-        - "id"
-        - "created"
-        - "actor"
-        - "changes"
-    EditHistoryActorResponse:
-      type: "object"
-      properties:
-        kind:
-          $ref: "#/components/schemas/EditHistoryActorKind"
-        name:
-          type: "string"
-          nullable: true
-          description: "User name of who wrote the row: the approving moderator for CHANGE_REQUEST, campercontact-ai for AGENT (stored as mcp_agent), System for SYSTEM. Null when role is OWNER (owner names are not shown), and when the user has no user name or no longer exists."
-        role:
-          allOf:
-            - $ref: "#/components/schemas/EditHistoryPersonRole"
-          nullable: true
-          description: "Null unless kind is PERSON, and for a PERSON who is neither staff nor linked to the location."
-        systemChange:
-          type: "string"
-          nullable: true
-          enum:
-            - "SYNC"
-            - "IMPORT"
-            - "OTHER"
-          description: "IMPORT when the row created the location, SYNC when address.metadata.lastSync changed, else OTHER. Null unless kind is SYSTEM."
-        startedBy:
-          type: "string"
-          nullable: true
-          description: "Who started the agent run, from the row's metadata. Null when the row has no metadata or the run did not name who started it."
-        changeRequest:
-          allOf:
-            - $ref: "#/components/schemas/EditHistoryChangeRequestResponse"
-          nullable: true
-          description: "Null unless kind is CHANGE_REQUEST, and when the proposal no longer exists in change_requests."
-      required:
-        - "kind"
-    EditHistoryChangeRequestResponse:
-      type: "object"
-      properties:
-        id:
-          type: "string"
-          format: "uuid"
-          description: "The approved proposal's id."
-        proposer:
-          type: "string"
-          nullable: true
-          description: "User name of who proposed the change, campercontact-ai for an agent proposal. Null when proposerRole is OWNER (owner names are not shown), and when the user has no user name or no longer exists."
-        proposerRole:
-          allOf:
-            - $ref: "#/components/schemas/EditHistoryPersonRole"
-          nullable: true
-          description: "OWNER when the proposer is linked to the location (shown as Beheerder). Null when the proposer is neither staff nor linked to the location."
-        requestedAt:
-          type: "string"
-          format: "date-time"
-        requestCount:
-          type: "integer"
-          format: "int64"
-          description: "Number of proposals submitted together with this one (same change request), including this one."
-        approvedBy:
-          type: "string"
-          nullable: true
-          description: "User name of the reviewing moderator. Null when no reviewer is stored or the user has no user name."
-      required:
-        - "id"
-        - "requestedAt"
-        - "requestCount"
-    EditHistoryFieldChangeResponse:
-      type: "object"
-      properties:
-        path:
-          type: "string"
-          description: "Dotted path relative to the location data, e.g. contactDetails.email, address.metadata.lastSync. A list item with a natural key gets the key as a segment: amenities.{type}, media.{id}, translatedPermalinks.{locale}, partnerLinks.{locale}, prices.{MM-DD_MM-DD}. Items of a plain list (surroundings, terrain) keep the list path. type and subscriptionType keep their top-level name. created and modified are never reported. An agent photo row is one change at media.{mediaId}, ADDED or REMOVED, with before and after holding mediaId, sourceUrl and attribution."
-        kind:
-          type: "string"
-          enum:
-            - "ADDED"
-            - "REMOVED"
-            - "MODIFIED"
-            - "REORDERED"
-          description: "REORDERED: the list at path kept items in a different order; before and after then hold the kept items' keys (or values, for a plain list) in the old and new order."
-        before:
-          nullable: true
-          description: "The value before the change, any JSON value. Null when kind is ADDED. For a multi-language field, an object with every language that had a value."
-        after:
-          nullable: true
-          description: "The value after the change, any JSON value. Null when kind is REMOVED. For a multi-language field, an object with every language that has a value."
-        languages:
-          type: "array"
-          nullable: true
-          items:
-            type: "string"
-          description: "Language codes whose value changed. Null unless path is a multi-language field: description, aboutOwner, nameTranslations, address.translatedProvince, address.translatedCity, address.translatedCountry."
-        isTechnical:
-          type: "boolean"
-          description: "True for address.metadata.*, translatedPermalinks*, rating, numberOfRatings, limits.unlimitedStay, limits.camperLengthUnlimited and location.lon."
-        isAutomatic:
-          type: "boolean"
-          description: "True when the address sync that the save re-ran wrote this field, not the row's actor: the row's actor kind is not SYSTEM, the same row changed address.metadata.lastSync, and path is at or below address.translatedProvince, address.translatedCity, address.translatedCountry, address.metadata or translatedPermalinks. False for translatedPermalinks* when the same row also changed name, because a rename rebuilds the permalinks too. Always false in SYSTEM rows (systemChange already says SYNC there, although the Automatisch filter chip lists them) and in MEDIA rows. Independent of isTechnical: address.metadata.* and translatedPermalinks* are technical in every row."
-        evidence:
-          allOf:
-            - $ref: "#/components/schemas/EditHistoryEvidenceResponse"
-          nullable: true
-          description: "What the agent based this field on. Null when the row's metadata holds no evidence for the field, which is always the case for non-agent rows."
-      required:
-        - "path"
-        - "kind"
-        - "isTechnical"
-        - "isAutomatic"
-    EditHistoryEvidenceResponse:
-      type: "object"
-      properties:
-        sourceUrl:
-          type: "string"
-          nullable: true
-          description: "The page the value was taken from. Null when the agent sent none."
-        quote:
-          type: "string"
-          nullable: true
-          description: "What the agent saw on the source. Null when the agent sent none."
-        confidence:
-          type: "number"
-          format: "double"
-          nullable: true
-          description: "Between 0 and 1. Null when the agent sent none."
-    EditHistoryRunResponse:
-      type: "object"
-      description: "Totals over every location the run touched."
-      properties:
-        runId:
-          type: "string"
-        skill:
-          type: "string"
-          nullable: true
-          description: "Null when no row of the run named a skill."
-        startedBy:
-          type: "string"
-          nullable: true
-          description: "Null when no row of the run named who started it."
-        firstChangeAt:
-          type: "string"
-          format: "date-time"
-        lastChangeAt:
-          type: "string"
-          format: "date-time"
-        locations:
-          type: "integer"
-          format: "int64"
-          description: "Distinct locations with an audit row of the run."
-        directChanges:
-          type: "integer"
-          format: "int64"
-          description: "Audit rows of the run, photo rows included."
-        changeRequests:
-          type: "integer"
-          format: "int64"
-          description: "Change requests the run filed."
-      required:
-        - "runId"
-        - "firstChangeAt"
-        - "lastChangeAt"
-        - "locations"
-        - "directChanges"
-        - "changeRequests"
-    EditHistoryCountsResponse:
-      type: "object"
-      description: "Number of the location's edits per filter chip over the whole history; all is the sum of the other three."
-      properties:
-        all:
-          type: "integer"
-          format: "int64"
-        persons:
-          type: "integer"
-          format: "int64"
-          description: "Edits with kind PERSON or CHANGE_REQUEST."
-        agents:
-          type: "integer"
-          format: "int64"
-          description: "Edits with kind AGENT."
-        automatic:
-          type: "integer"
-          format: "int64"
-          description: "Edits with kind SYSTEM."
-      required:
-        - "all"
-        - "persons"
-        - "agents"
-        - "automatic"
     AuditFieldEvidenceResponse:
       type: "object"
       properties:
