@@ -14291,7 +14291,7 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Coordinate"
-          description: "List of route coordinates for drawing the route on a map"
+          description: "Route coordinates for drawing the route on a map. Simplified: a dropped point lies within about 55 m (0.0005 degrees) of the line through the kept points. The first and last point are always kept."
     TripPlannerRouteResponse:
       type: object
       required:
