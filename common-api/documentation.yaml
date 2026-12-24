@@ -4759,7 +4759,7 @@ paths:
                 type: "object"
   /v1/locations/{locationId}/audit-log:
     get:
-      description: "GET /v1/locations/{locationId}/audit-log <br> Retrieves the audit log entries for a location. Rows written by the agent show changedByUserName mcp_agent and carry runId, skill, startedBy and evidence. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
+      description: "GET /v1/locations/{locationId}/audit-log <br> Retrieves the audit log entries for a location. Rows written by the agent show changedByUserName mcp_agent and carry runId, skill, startedBy and evidence. Each time a user is linked to or unlinked from the location as manager, a row is added whose diffs add userId, action (LINKED or UNLINKED) and reason (for example MANUAL, NEW_LOCATION, NO_HOST); links and unlinks made before this change have no row, and deleting a location removes its manager links without UNLINKED rows. Requires authentication with roles: MODERATOR_CHIEF, CC_LOCATION_ADMIN, MODERATOR."
       parameters:
         - name: "locationId"
           in: "path"
