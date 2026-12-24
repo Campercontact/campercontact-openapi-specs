@@ -4692,7 +4692,7 @@ paths:
                 type: "object"
   /v1/locations/{sitecode}/users/{userId}:
     delete:
-      description: "DELETE /v1/locations/{sitecode}/users/{userId} <br> Removes a user from a specific location identified by its sitecode. <br> Requires the user to be authenticated. <br> Path Parameters: <br> - sitecode: The sitecode of the location. <br> - userId: The ID of the user to be removed from the location. <br> Response: <br> - 200 OK: The user was successfully removed from the location. <br> - 400 Bad Request: If the location sitecode or userId is missing. <br> - 401 Unauthorized: If the user is not authenticated. <br> - 404 Not Found: If the location or user is not found."
+      description: "DELETE /v1/locations/{sitecode}/users/{userId} <br> Removes a user from a specific location identified by its sitecode. <br> Requires the user to be authenticated. <br> Path Parameters: <br> - sitecode: The sitecode of the location. <br> - userId: The ID of the user to be removed from the location. <br> Response: <br> - 200 OK: The user was successfully removed from the location. <br> - 400 Bad Request: If the location sitecode or userId is missing. <br> - 401 Unauthorized: If the user is not authenticated. <br> - 404 Not Found: If the location or user is not found. <br> - 409 Conflict: The user is the last manager of the location whose account is not deleted, and the location is not denied or expired (code 5044). Nothing is removed."
       parameters:
         - name: "sitecode"
           in: "path"
@@ -4725,6 +4725,14 @@ paths:
             text/plain:
               schema:
                 type: "string"
+        "409":
+          description: >-
+            The user is the last manager of the location whose account is not deleted, and the location is not denied or expired (code 5044).
+            Nothing is removed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: "Forbidden"
           content:
