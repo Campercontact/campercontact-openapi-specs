@@ -17404,6 +17404,11 @@ components:
         modifiedAt:
           type: "string"
           nullable: true
+        contentModifiedAt:
+          type: "string"
+          format: "date-time"
+          nullable: true
+          description: "When a visitor could last see a change on the location. It is set when a signed-in user or the agent creates the location. It moves when a review is added, deleted or re-rated through the reviews endpoints; when a photo or video upload through the location upload endpoints is confirmed; and when an update by a signed-in user, the agent or a partner (Partner API location update) changes a field a visitor can see. Generated translations, permalinks, address lookups, external ids, the rating and the status are not such fields. It does not move on status changes, on updates by jobs and imports, on photo deletes or reorders, or on photos added through the agent API, the Partner API, a zip import or as an embedded video. For a location that existed when the backfill ran and had no review, photo or user edit, the backfill stored the modifiedAt value of that moment. Null when the location was created after the backfill by an import or the Partner API and none of the above happened since, and on every location until the backfill has run. Unlike modifiedAt, it does not move on every write to the location."
       required:
         - "id"
         - "isClaimed"
