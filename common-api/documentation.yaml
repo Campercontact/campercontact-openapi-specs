@@ -3644,13 +3644,19 @@ paths:
                 type: "object"
   /v1/change-requests/{id}/approve:
     patch:
-      description: "PATCH /v1/change-requests/{id}/approve <br> Approves a change request by id. <br> Requires moderator permissions."
+      description: "PATCH /v1/change-requests/{id}/approve <br> Approves a change request by id. <br> Requires moderator, customer service or location super admin permissions. <br> The optional body only matters when the approved change sets a new contact email; without a JSON body the approval behaves as contactEmailChange ADD."
       parameters:
         - name: "id"
           in: "path"
           required: true
           schema:
             type: "string"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveChangeRequestRequest"
       responses:
         "400":
           description: "Bad Request"
@@ -16444,6 +16450,12 @@ components:
         contactEmail:
           type: "string"
           nullable: true
+        contactEmailChange:
+          type: "string"
+          nullable: true
+          description: "Left out or null behaves as ADD. Has no effect while the contact-email-sync feature toggle is off, or when the save does not change the contact email to a non-empty value."
+          allOf:
+            - $ref: "#/components/schemas/ContactEmailChange"
         currency:
           type: "string"
           nullable: true
@@ -19077,6 +19089,22 @@ components:
           nullable: true
           maxLength: 500
           description: "Required when reason is 'other'. The moderator's own wording, forwarded to the contributor alongside the reason code; not persisted."
+    ApproveChangeRequestRequest:
+      type: "object"
+      description: "Optional body for approving a change request."
+      properties:
+        contactEmailChange:
+          type: "string"
+          nullable: true
+          description: "Left out or null behaves as ADD. Has no effect while the contact-email-sync feature toggle is off, or when the save does not change the contact email to a non-empty value."
+          allOf:
+            - $ref: "#/components/schemas/ContactEmailChange"
+    ContactEmailChange:
+      type: "string"
+      description: "What happens to the location's managers when a save changes its contact email to a non-empty value (compared trimmed, ignoring case) while the contact-email-sync feature toggle is on. ADD links the user of the new email as location manager, creating the account when none exists. KEEP changes only the public email and links nobody, unless the location has no linked user that is not deleted: then it links like ADD. Existing managers, including the user of the old email, are never unlinked. On a DENIED or EXPIRED location, and on a location with a Campio or Campspace id, nobody is linked or created. LOCATION_USER_ADDED is published when the new user was not a manager yet. The email itself is always saved."
+      enum:
+        - "KEEP"
+        - "ADD"
     DeleteReviewRequest:
       type: "object"
       description: "Optional body for removing a review. reasonMessage is body-only on purpose: it is\
