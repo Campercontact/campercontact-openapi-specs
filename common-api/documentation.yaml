@@ -4575,7 +4575,7 @@ paths:
                 type: "object"
   /v1/locations/{sitecode}/users:
     get:
-      description: "GET /v1/locations/{sitecode}/users <br> Retrieves all users associated with a specific location identified by its sitecode. <br> Requires the user to be authenticated. <br> Path Parameters: <br> - sitecode: The sitecode of the location. <br> Response: <br> - 200 OK: A list of LocationUser objects representing the users associated with the location. <br> - 400 Bad Request: If the location sitecode is missing. <br> - 401 Unauthorized: If the user is not authenticated. <br> - 404 Not Found: If the location is not found."
+      description: "GET /v1/locations/{sitecode}/users <br> Retrieves all users associated with a specific location identified by its sitecode. <br> Requires the user to be authenticated. <br> Path Parameters: <br> - sitecode: The sitecode of the location. <br> Response: <br> - 200 OK: A list of LocationUser objects representing the users associated with the location, with their last sign-in and status from Firebase. Moderators and location admins get these from Firebase; a linked host gets the users without a Firebase lookup. <br> - 400 Bad Request: If the location sitecode is missing. <br> - 401 Unauthorized: If the user is not authenticated. <br> - 404 Not Found: If the location is not found."
       parameters:
         - name: "sitecode"
           in: "path"
@@ -19882,11 +19882,31 @@ components:
           type: "string"
         name:
           type: "string"
+        lastSignInAt:
+          type: "string"
+          format: "date-time"
+          nullable: true
+          description: "The later of the last sign-in and the last session refresh on any Campercontact app or website. Null when the user never signed in, is deleted or not in Firebase, when Firebase could not be reached, or when the caller is a linked host and not a moderator or location admin; isLastSignInKnown tells these apart."
+        isLastSignInKnown:
+          type: "boolean"
+          description: "True when Firebase answered for this user, so a null lastSignInAt means the user never signed in or has no Firebase account. False when Firebase could not be reached, for DELETED users, which are not looked up, and for every user when the caller is a linked host."
+        status:
+          $ref: "#/components/schemas/LocationUserStatus"
       required:
         - "id"
         - "firebaseId"
         - "email"
         - "name"
+        - "isLastSignInKnown"
+        - "status"
+    LocationUserStatus:
+      type: "string"
+      enum:
+        - "ACTIVE"
+        - "DELETED"
+        - "NOT_IN_FIREBASE"
+        - "FIREBASE_ID_MISMATCH"
+      description: "DELETED: the user is deleted in our database. NOT_IN_FIREBASE: no Firebase account by uid or by email. FIREBASE_ID_MISMATCH: no Firebase account with our uid, but one with the same email under another uid; lastSignInAt comes from that account. ACTIVE otherwise, also when Firebase could not be reached or the caller is a linked host."
     AddUserToLocationRequest:
       type: "object"
       properties:
