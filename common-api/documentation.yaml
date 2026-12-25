@@ -761,20 +761,27 @@ paths:
   /v1/affiliates:
     get:
       description: "Route: GET /v1/affiliates <br> Retrieves affiliate information\
-        \ based on `siteCode` or `poiID` query parameters. <br> If neither `siteCode`\
+        \ based on `sitecode` or `poiID` query parameters. <br> If neither `sitecode`\
         \ nor `poiID` is provided or if they are invalid, an error is thrown. <br>\
         \ **Caching:** <br> The response has caching control with a max age of 1 hour.\
-        \ <br> **Query Parameters:** <br> - `siteCode` <br> Int, optional <br> : The\
-        \ site code of the affiliate to retrieve. <br> - `poiID` <br> Int, optional\
+        \ <br> **Query Parameters:** <br> - `sitecode` <br> Int, optional <br> : The\
+        \ site code of the affiliate to retrieve (`siteCode` is accepted too). <br> - `poiID` <br> Int, optional\
         \ <br> : The POI ID of the affiliate to retrieve. <br> **Responses:** <br>\
         \ - 200 OK: The affiliate information was successfully retrieved. <br> - 404\
-        \ Not Found: No affiliate information was found for the provided `siteCode`\
-        \ or `poiID`. <br> - 400 Bad Request: If neither `siteCode` nor `poiID` is\
+        \ Not Found: No affiliate information was found for the provided `sitecode`\
+        \ or `poiID`. <br> - 400 Bad Request: If neither `sitecode` nor `poiID` is\
         \ provided, or if they are invalid."
       parameters:
+        - name: "sitecode"
+          in: "query"
+          required: false
+          description: "Site code of the affiliate. Used when it is a whole number; otherwise `siteCode` is used."
+          schema:
+            type: "integer"
         - name: "siteCode"
           in: "query"
           required: false
+          description: "Same as `sitecode`. Used only when `sitecode` is absent or not a whole number."
           schema:
             type: "integer"
         - name: "poiID"
@@ -784,21 +791,9 @@ paths:
             type: "integer"
       responses:
         "400":
-          description: "Bad Request"
+          description: "Neither `sitecode`, `siteCode` nor `poiID` holds a whole number."
           content:
-            text/plain:
-              schema:
-                type: "string"
-              examples:
-                Example#1:
-                  value: "400: Bad Request"
-                Example#2:
-                  value: "400: Bad Request"
-                Example#3:
-                  value: "400: Bad Request"
-                Example#4:
-                  value: ""
-            '*/*':
+            application/json:
               schema:
                 type: "array"
                 items:
@@ -6929,7 +6924,7 @@ paths:
         POST /v1/agent/locations. Agent gateway only; AgentCore exposes it as the MCP tool create_location.
         Creates a location that is published at once, without moderation. Call find_nearby_locations first and create
         only when no nearby location is the same place. The contact email does not become a managing user. Send one
-        evidence entry per field you researched. Use the returned siteCode and version with get_location and
+        evidence entry per field you researched. Use the returned sitecode and version with get_location and
         edit_location. On a 5xx the location may already exist without being findable yet: do not send it again in
         this run; report its name and coordinates so a person can check.
       requestBody:
@@ -12123,6 +12118,10 @@ components:
         siteCode:
           type: "integer"
           format: "int32"
+          description: "Same value as `sitecode`."
+        sitecode:
+          type: "integer"
+          format: "int32"
         name:
           type: "string"
           nullable: true
@@ -12148,12 +12147,16 @@ components:
             \ the location has no name."
       required:
         - "siteCode"
+        - "sitecode"
         - "distanceMeters"
     RetrieveAgentLocationResponse:
       type: object
-      required: [siteCode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours, photoCounts]
+      required: [siteCode, sitecode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours, photoCounts]
       properties:
         siteCode:
+          type: string
+          description: "Same value as `sitecode`."
+        sitecode:
           type: string
         id:
           type: string
@@ -12593,9 +12596,12 @@ components:
           maximum: 1
     CreateAgentLocationResponse:
       type: object
-      required: [siteCode, id, version, status]
+      required: [siteCode, sitecode, id, version, status]
       properties:
         siteCode:
+          type: string
+          description: "Same value as `sitecode`."
+        sitecode:
           type: string
         id:
           type: string
@@ -12642,6 +12648,10 @@ components:
       required: [field, isReverted]
       properties:
         siteCode:
+          type: string
+          nullable: true
+          description: "Same value as `sitecode`. Null when the location no longer exists or has no site code."
+        sitecode:
           type: string
           nullable: true
           description: The location's site code. Null when the location no longer exists or has no site code.
@@ -12726,6 +12736,10 @@ components:
       required: [field, changeRequestId, status]
       properties:
         siteCode:
+          type: string
+          nullable: true
+          description: "Same value as `sitecode`. Null when the location no longer exists or has no site code."
+        sitecode:
           type: string
           nullable: true
           description: The location's site code. Null when the location no longer exists or has no site code.
@@ -12828,6 +12842,10 @@ components:
       required: [field, reason]
       properties:
         siteCode:
+          type: string
+          nullable: true
+          description: "Same value as `sitecode`. Null when the location no longer exists or has no site code."
+        sitecode:
           type: string
           nullable: true
           description: The location's site code. Null when the location no longer exists or has no site code.
@@ -15331,11 +15349,22 @@ components:
       properties:
         poiId:
           type: "string"
-        siteCode:
-          type: "string"
       required:
         - "poiId"
-        - "siteCode"
+      anyOf:
+        - type: "object"
+          properties:
+            sitecode:
+              type: "string"
+          required:
+            - "sitecode"
+        - type: "object"
+          properties:
+            siteCode:
+              type: "string"
+              description: "Same value as `sitecode`, accepted in its place. Send one of the two. When both are sent, the one that comes last in the body is used."
+          required:
+            - "siteCode"
     UserResponse:
       type: "object"
       properties:
@@ -15405,6 +15434,10 @@ components:
         siteCode:
           type: "integer"
           format: "int32"
+          description: "Same value as `sitecode`."
+        sitecode:
+          type: "integer"
+          format: "int32"
         externalId:
           type: "string"
         hasInstantBooking:
@@ -15418,6 +15451,7 @@ components:
       required:
         - "poiId"
         - "siteCode"
+        - "sitecode"
         - "externalId"
         - "hasInstantBooking"
         - "name"
@@ -15428,11 +15462,22 @@ components:
       properties:
         name:
           type: "string"
-        siteCode:
-          type: "string"
       required:
         - "name"
-        - "siteCode"
+      anyOf:
+        - type: "object"
+          properties:
+            sitecode:
+              type: "string"
+          required:
+            - "sitecode"
+        - type: "object"
+          properties:
+            siteCode:
+              type: "string"
+              description: "Same value as `sitecode`, accepted in its place. Send one of the two. When both are sent, the one that comes last in the body is used."
+          required:
+            - "siteCode"
     ContactInfo:
       type: "object"
       properties:
@@ -16642,6 +16687,9 @@ components:
       properties:
         siteCode:
           type: "string"
+          description: "Same value as `sitecode`."
+        sitecode:
+          type: "string"
           description: "The site code of the accommodation"
         month:
           type: "string"
@@ -16656,6 +16704,7 @@ components:
               $ref: "#/components/schemas/CalendarTripResponse"
       required:
         - "siteCode"
+        - "sitecode"
         - "month"
         - "days"
     CalendarTripResponse:
@@ -17265,6 +17314,11 @@ components:
         siteCode:
           type: "string"
           nullable: true
+          description: "Same value as `sitecode`. Null when the location has no site code."
+        sitecode:
+          type: "string"
+          nullable: true
+          description: "The location's site code. Null when the location has no site code."
         name:
           type: "string"
           nullable: true
@@ -18220,10 +18274,14 @@ components:
       properties:
         siteCode:
           type: "string"
+          description: "Same value as `sitecode`."
+        sitecode:
+          type: "string"
         permaLinks:
           $ref: "#/components/schemas/MultiLanguageField"
       required:
         - "siteCode"
+        - "sitecode"
         - "permaLinks"
     UpdatePriceAndPeriodRequest:
       type: "object"
@@ -18359,7 +18417,11 @@ components:
         siteCode:
           type: "string"
           nullable: true
-          description: "The site code of the location"
+          description: "Same value as `sitecode`. Null when the location has no site code."
+        sitecode:
+          type: "string"
+          nullable: true
+          description: "The location's site code. Null when the location has no site code."
         changeRequests:
           type: "array"
           description: "List of pending change requests for this location"
@@ -18428,6 +18490,11 @@ components:
         siteCode:
           type: "string"
           nullable: true
+          description: "Same value as `sitecode`, accepted in its place. When both are sent, the one that comes last in the body is used. Null or absent when the client does not send it."
+        sitecode:
+          type: "string"
+          nullable: true
+          description: "The location's site code. Null or absent when the client does not send it."
       required:
         - "id"
         - "screenName"
@@ -18499,6 +18566,11 @@ components:
         siteCode:
           type: "string"
           nullable: true
+          description: "Same value as `sitecode`, accepted in its place. When both are sent, the one that comes last in the body is used. Null or absent when the client does not send it."
+        sitecode:
+          type: "string"
+          nullable: true
+          description: "The location's site code. Null or absent when the client does not send it."
       required:
         - "name"
         - "nameTranslations"
@@ -19029,8 +19101,12 @@ components:
       properties:
         siteCode:
           type: "string"
+          description: "Same value as `sitecode`."
+        sitecode:
+          type: "string"
       required:
         - "siteCode"
+        - "sitecode"
     ShareFavoriteLocationResponse:
       type: "object"
       properties:
@@ -19581,6 +19657,11 @@ components:
         siteCode:
           type: "string"
           nullable: true
+          description: "Same value as `sitecode`, accepted in its place. When both are sent, the one that comes last in the body is used. Null or absent when the client does not send it."
+        sitecode:
+          type: "string"
+          nullable: true
+          description: "The location's site code. Null or absent when the client does not send it."
         status:
           type: "string"
         periodEnd:
@@ -19998,7 +20079,11 @@ components:
         siteCode:
           type: "string"
           nullable: true
-          description: "Site code of the location"
+          description: "Same value as `sitecode`. Null when the location has no site code."
+        sitecode:
+          type: "string"
+          nullable: true
+          description: "The location's site code. Null when the location has no site code."
         name:
           type: "string"
           nullable: true
