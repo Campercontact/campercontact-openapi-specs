@@ -7019,7 +7019,7 @@ paths:
     get:
       summary: "Retrieve Agent Location"
       description: >-
-        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, amenities, max camper length, capacity, max stay, status, type and subscription, how many host photo slots are left, its version
+        GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, amenities, terrain, surroundings, max camper length, capacity, max stay, status, type and subscription, how many host photo slots are left, its version
         and whether the agent must leave it alone (handsOff). Send version as expectedVersion when editing. Skip the
         location when handsOff.isBlocked is true. pendingChangeRequests lists the change requests that wait for a
         moderator. Do not send a field that already has one: edit_location does not look at pending change requests,
@@ -7063,7 +7063,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
     patch:
       operationId: edit_location
-      summary: Edit a location's contact details, price periods, amenities, max camper length, capacity or max stay
+      summary: Edit a location's contact details, price periods, amenities, terrain, surroundings, max camper length, capacity or max stay
       description: >-
         Send only the fields to change, each with one evidence entry, and the version from get_location as
         expectedVersion. A field that is empty on the location is written. A field that already has another value is
@@ -7071,8 +7071,10 @@ paths:
         the stored value changes nothing. An amenity counts as a field of its own (amenities.<type>): one the location
         does not have is written, and so is one that only fills a price status stored as unknown or an ampere that is
         not stored. One that would replace a stored free or paid price status or a stored ampere becomes a change
-        request as a whole, also when it fills an empty value at the same time. On 409, get the location again and
-        redo the edit. On 403 with code 15007, skip the location.
+        request as a whole, also when it fills an empty value at the same time. A terrain or surroundings value is also
+        a field of its own (terrain.<code>, surroundings.<code>): one the location does not have is added to its list
+        and written, one it has changes nothing, and none is ever removed, so these never become a change request. On
+        409, get the location again and redo the edit. On 403 with code 15007, skip the location.
       parameters:
         - name: sitecode
           in: path
@@ -7096,7 +7098,8 @@ paths:
           description: >-
             The request is invalid: a required field is missing, a value is blank or invalid (email, phone, website,
             price periods, a day that does not exist, a negative price or one above 1000000, an amenity type that does
-            not exist or is sent twice, a priceStatus other than free, unpaid, paid or unknown, free or paid on a type without
+            not exist or is sent twice, a terrain or surroundings list that is empty or holds a code that does not
+            exist or the same code twice, a priceStatus other than free, unpaid, paid or unknown, free or paid on a type without
             a price status, ampere on a type other than electricity or not above 0, a maxCamperLengthMeters or
             maxStayHours outside the allowed values, a maxCapacity not above 0), evidence names a field that was not sent, or a field sent has no evidence entry: a bare ErrorMessage array. A body that is not valid JSON or misses
             a required field, such as from.month in a price period: an ErrorResponse with code 400.
@@ -7398,7 +7401,10 @@ paths:
       summary: Undo the location fields an agent run wrote and the photos it added
       description: >-
         Restores each field the run wrote to its value before the run, but only where the field still holds what
-        the run wrote; a field someone changed since is skipped and reported, never overwritten. Deletes each photo
+        the run wrote; a field someone changed since is skipped and reported, never overwritten. A terrain or
+        surroundings value the run added is taken off the list again; the other values on the list stay. The check
+        compares values, not who wrote them: a field someone changed and then set back to the run's value is restored
+        too, and so is a list value someone took off and added again. Deletes each photo
         the run added with add_location_photo that is still on its location. A photo deleted this way is not put
         back by reverting the revert. The revert is
         recorded as its own run: send a new runId for it, not the run you revert. Change requests the run filed and
@@ -12223,7 +12229,7 @@ components:
         - "distanceMeters"
     RetrieveAgentLocationResponse:
       type: object
-      required: [siteCode, sitecode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours, photoCounts, pendingChangeRequests]
+      required: [siteCode, sitecode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, surroundings, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours, photoCounts, pendingChangeRequests]
       properties:
         siteCode:
           type: string
@@ -12260,6 +12266,12 @@ components:
           description: True when the subscription type shows the location as claimed.
         terrain:
           type: array
+          description: The stored terrain codes, such as grass or hardened. Empty when none is stored.
+          items:
+            type: string
+        surroundings:
+          type: array
+          description: The stored surroundings codes, such as hiking or byTheWater. Empty when none is stored.
           items:
             type: string
         contact:
@@ -12454,6 +12466,32 @@ components:
             remove an amenity. Omit, or send null, to leave amenities as they are.
           items:
             $ref: "#/components/schemas/AgentEditAmenity"
+        terrain:
+          type: array
+          nullable: true
+          minItems: 1
+          description: >-
+            Terrain values to add, each code once. Each value is a field of its own, terrain.<code>, with its own
+            evidence entry. A value the location does not have is added; values it has stay as they are, and this
+            edit cannot remove one. Null when not sent; omit it, or send null, to leave terrain as it is.
+          items:
+            type: string
+            enum: [security, illuminated, hardened, grass, onMixParking, atARestaurant, atAMarina, atAFarm,
+              atAGolfCourse, motorhomePark, wildCamping, especiallyForCampers, privateOrCompany,
+              atTheGateOrAdjacentToACampsite]
+        surroundings:
+          type: array
+          nullable: true
+          minItems: 1
+          description: >-
+            Surroundings values to add, each code once. Each value is a field of its own, surroundings.<code>, with
+            its own evidence entry. A value the location does not have is added; values it has stay as they are,
+            and this edit cannot remove one. Null when not sent; omit it, or send null, to leave surroundings as
+            they are.
+          items:
+            type: string
+            enum: [swimmingPool, fish, golf, hiking, cycle, ski, city_near, supermarket, marina, restaurant_near,
+              inAForestedArea, byTheWater, inCityCenter, inTheMountains, publicTransportNear, welness, beach]
         maxCamperLengthMeters:
           type: string
           nullable: true
@@ -12547,8 +12585,9 @@ components:
           type: string
           description: >-
             contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
-            maxStayHours, or amenities.<type>
-            for an amenity, such as amenities.water.
+            maxStayHours, amenities.<type> for an amenity, such as amenities.water, terrain.<code> for a terrain
+            value, such as terrain.grass, or surroundings.<code> for a surroundings value, such as
+            surroundings.hiking.
         sourceUrl:
           type: string
           description: The page the value was found on.
@@ -12579,15 +12618,18 @@ components:
           type: string
           description: >-
             contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
-            maxStayHours, or amenities.<type>
-            for an amenity, such as amenities.water.
+            maxStayHours, amenities.<type> for an amenity, such as amenities.water, terrain.<code> for a terrain
+            value, such as terrain.grass, or surroundings.<code> for a surroundings value, such as
+            surroundings.hiking.
         status:
           type: string
           enum: [written, changeRequested, unchanged]
           description: >-
-            written when the location had no value and the sent one was saved, for an amenity also when it only
-            filled an unknown price status or a missing ampere; changeRequested when the location had another value
-            and a change request was filed; unchanged when the sent value equals the stored one.
+            written when the location had no value and the sent one was saved, for an amenity also when it only filled
+            an unknown price status or a missing ampere, or when the location did not have the terrain or surroundings
+            value and it was added; changeRequested when the location had another value and a change request was filed;
+            unchanged when the sent value equals the stored one, or the location already has the terrain or surroundings
+            value.
         changeRequestId:
           type: string
           nullable: true
@@ -12823,7 +12865,8 @@ components:
           type: string
           description: >-
             contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
-            maxStayHours, amenities.<type> for an amenity, such as amenities.water, or photos for one photo added
+            maxStayHours, amenities.<type> for an amenity, such as amenities.water, terrain.<code> or
+            surroundings.<code> for one terrain or surroundings value, or photos for one photo added
             with add_location_photo, or deleted by revert_run.
         oldValue:
           type: string
@@ -12833,7 +12876,8 @@ components:
             are a JSON array as text, sorted by start date, with amounts in EUR. An amenity is a JSON object as text
             with type, priceStatus and ampere, as get_location returns it; null when the location did not have that
             amenity. maxCamperLengthMeters and maxStayHours hold the stored value, so a value get_location shows as
-            unknown appears here as stored, such as 14m or 36h. A photo is a JSON object as text with mediaId,
+            unknown appears here as stored, such as 14m or 36h. A terrain or surroundings value is its code; null when the
+            location did not have it. A photo is a JSON object as text with mediaId,
             sourceUrl (the image url it was downloaded from) and attribution.
         newValue:
           type: string
@@ -13052,7 +13096,8 @@ components:
           type: string
           description: >-
             contact.email, contact.phone, contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity,
-            maxStayHours, amenities.<type> for an amenity, such as amenities.water, or photos once per photo that
+            maxStayHours, amenities.<type> for an amenity, such as amenities.water, terrain.<code> or
+            surroundings.<code> for one terrain or surroundings value, or photos once per photo that
             was not deleted.
         reason:
           type: string
@@ -15255,7 +15300,7 @@ components:
           allOf:
             - $ref: "#/components/schemas/EditHistoryEvidenceResponse"
           nullable: true
-          description: "What the agent based this field on. Null when the row's metadata holds no evidence for the field, which is always the case for non-agent rows."
+          description: "What the agent based this field on. A terrain or surroundings value the agent added carries the evidence sent for that value. Null when the row's metadata holds no evidence for the field, which is always the case for non-agent rows."
       required:
         - "path"
         - "kind"
