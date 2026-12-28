@@ -6919,10 +6919,11 @@ paths:
   /v1/agent/locations:
     post:
       operationId: create_location
-      summary: Create a new location, active at once
+      summary: Create a new location
       description: >-
         POST /v1/agent/locations. Agent gateway only; AgentCore exposes it as the MCP tool create_location.
-        Creates a location that is published at once, without moderation. Call find_nearby_locations first and create
+        Creates a location that travellers see at once, whatever its status. Left out, the status is active; send
+        status to choose the moderation list the location lands in. Call find_nearby_locations first and create
         only when no nearby location is the same place. The contact email does not become a managing user. Send one
         evidence entry per field you researched. Use the returned sitecode and version with get_location and
         edit_location. On a 5xx the location may already exist without being findable yet: do not send it again in
@@ -6943,9 +6944,11 @@ paths:
         "400":
           description: >-
             The request or the location is invalid: a bare ErrorMessage array. Examples: a required field is missing,
-            street or postal code is blank (code 5005, 5007), the email, phone or website is invalid, price periods
-            overlap, or a location with a similar name lies within the duplicate-check distance (code 5023; check it
-            with find_nearby_locations). A body that is not valid JSON: an ErrorResponse with code 400. Nothing was
+            the status, a terrain or surroundings code or a limit is not one of the listed values, a terrain or
+            surroundings code is sent twice, street or postal code is blank (code 5005, 5007), the email, phone or
+            website is invalid, price periods overlap, or a location with a similar name lies within the
+            duplicate-check distance (code 5023;
+            check it with find_nearby_locations). A body that is not valid JSON: an ErrorResponse with code 400. Nothing was
             created.
           content:
             application/json:
@@ -7239,6 +7242,68 @@ paths:
           description: >-
             runId, skill, sourceUrl or evidence is missing or blank, or confidence is missing or not between 0 and 1:
             a bare ErrorMessage array. A body that is not valid JSON: an ErrorResponse with code 400.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: >-
+            The agent API is turned off (code 15001), the request did not come through the agent gateway
+            (code 15002), the agent gateway forwarded no caller (code 15003), or the location is hands-off
+            (code 15007): a booking system is attached or the subscription type is bookable, boost, premium or
+            ultimate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No location has this site code (code 15005).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/agent/locations/{sitecode}/notes:
+    post:
+      operationId: add_note
+      summary: Leave an internal note on a location for moderators
+      description: >-
+        POST /v1/agent/locations/{sitecode}/notes. Agent gateway only; AgentCore exposes it as the MCP tool add_note. Leaves an internal note on the location for Campercontact moderators, for example what you found and could
+        not write, or why you skipped the location. The note is shown only in moderation, under the author mcp_agent,
+        and starts with your login, the run id and the skill. It does not change the location, files no change request
+        and is not shown in list_run_changes: for a run that only left notes, list_run_changes is empty and revert_run
+        answers 404. Each call adds a new note; revert_run leaves notes in place, and a
+        moderator can edit or delete one. Do not use a note to propose a value: send values with edit_location. On
+        403 with code 15007 the location is hands-off and takes no notes either, so skip it.
+      parameters:
+        - name: sitecode
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddAgentLocationNoteRequest"
+      responses:
+        "201":
+          description: The note is stored on the location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AddAgentLocationNoteResponse"
+        "400":
+          description: >-
+            runId, skill or text is missing or blank, runId or skill is longer than 100 characters or holds a line
+            break, another control character or a Unicode line or paragraph separator (U+2028, U+2029), or text is
+            shorter than 2 characters after trimming, longer than 4000 as sent or holds a NUL character: a bare
+            ErrorMessage
+            array. A body that is not valid JSON: an ErrorResponse with code 400.
           content:
             application/json:
               schema:
@@ -12498,6 +12563,19 @@ components:
         type:
           type: string
           enum: [camping, camperplace, serviceplace]
+        status:
+          type: string
+          nullable: true
+          enum: [new, active, reviewing]
+          description: >-
+            Null or left out, the location is stored as active. All three statuses are visible to travellers: the
+            public search shows the indexed statuses ACTIVE, NEW and IMPORTED, and the index stores reviewing as
+            active. The status decides the moderation list: new is in the backlog list of new locations,
+            reviewing in the backlog list to review, active in neither. The duplicate check is the same for
+            every status: create_location and validate_location refuse a similar name nearby (code 5023) against
+            locations whose indexed status is active, imported, inactive or new; the index stores reviewing as
+            active and in progress as new. A location indexed without a status is not seen by that check;
+            find_nearby_locations does return it, so call it before creating.
         address:
           $ref: "#/components/schemas/AgentCreateAddress"
         latitude:
@@ -12525,6 +12603,40 @@ components:
           description: Omit when unknown.
           items:
             $ref: "#/components/schemas/AgentAmenity"
+        terrain:
+          type: array
+          description: The terrain codes of the location, each code once. Omit when unknown.
+          default: []
+          items:
+            type: string
+            enum: [security, illuminated, hardened, grass, onMixParking, atARestaurant, atAMarina, atAFarm,
+              atAGolfCourse, motorhomePark, wildCamping, especiallyForCampers, privateOrCompany,
+              atTheGateOrAdjacentToACampsite]
+        surroundings:
+          type: array
+          description: The surroundings codes of the location, each code once. Omit when unknown.
+          default: []
+          items:
+            type: string
+            enum: [swimmingPool, fish, golf, hiking, cycle, ski, city_near, supermarket, marina, restaurant_near,
+              inAForestedArea, byTheWater, inCityCenter, inTheMountains, publicTransportNear, welness, beach]
+        maxCamperLengthMeters:
+          type: string
+          nullable: true
+          description: >-
+            The maximum camper length: unlimited, 5m, 6m, 7m, 8m, 9m, 10m, 11m or 12m. Null or left out when
+            unknown; no length is then stored.
+        maxCapacity:
+          type: integer
+          nullable: true
+          minimum: 1
+          description: The number of camper spots, above 0. Null or left out when unknown; none is then stored.
+        maxStayHours:
+          type: string
+          nullable: true
+          description: >-
+            The maximum stay: forbidden, unlimited, 12h, 17h, 1d, 2d, 3d, 4d, 5d, 6d or 7d. Null or left out when
+            unknown; no stay is then stored.
         evidence:
           type: array
           minItems: 1
@@ -12614,7 +12726,8 @@ components:
           description: Send as expectedVersion to edit_location.
         status:
           type: string
-          description: Always active.
+          enum: [new, active, reviewing]
+          description: The stored status, the one the request sent, or active when it sent none.
     ValidateAgentLocationResponse:
       type: object
       required: [isValid]
@@ -12818,6 +12931,41 @@ components:
         url:
           type: string
           description: The address the stored photo is served from.
+    AddAgentLocationNoteRequest:
+      type: object
+      required: [runId, skill, text]
+      properties:
+        runId:
+          type: string
+          maxLength: 100
+          description: >-
+            Groups everything one agent run did; stored at the start of the note text. A single line of at most 100
+            characters, without line breaks, other control characters or a Unicode line or paragraph separator
+            (U+2028, U+2029). The characters &, < and > are stored escaped, as in text.
+        skill:
+          type: string
+          maxLength: 100
+          description: >-
+            The skill that wrote the note, such as cc-poi-quality; stored at the start of the note text. A single line
+            of at most 100 characters, without line breaks, other control characters or a Unicode line or paragraph
+            separator (U+2028, U+2029). The characters &, < and > are stored escaped, as in text.
+        text:
+          type: string
+          maxLength: 4000
+          description: >-
+            The note for moderators, in plain text. Whitespace at its start and end, such as spaces and line breaks,
+            is removed before it is stored; line breaks inside the text are kept. It must hold at least 2 characters
+            after that trimming and at most 4000 characters as sent, before trimming. A NUL character is refused.
+            The characters &, < and > are stored as &amp;, &lt; and &gt;, because the moderation portal shows a note
+            as HTML: markup in the text is shown as text and never run. Name the source when the note is about
+            something you found.
+    AddAgentLocationNoteResponse:
+      type: object
+      required: [noteId]
+      properties:
+        noteId:
+          type: string
+          description: The id of the stored note.
     RevertAgentRunRequest:
       type: object
       required: [runId]
@@ -14847,8 +14995,10 @@ components:
           type: string
         userName:
           type: string
+          description: "The author's username. \"System\" for a note written by the system and \"mcp_agent\" for a note an AI agent left with the agent tool add_note; empty when the author is no longer a user."
         firebaseUid:
           type: string
+          description: "The author's Firebase uid. For a note by the system or by mcp_agent, which have no user account, it holds the reserved actor id instead (00000000-0000-0000-0000-000000000000 for the system, 00000000-0000-0000-0000-000000000001 for mcp_agent). The text \"null\" when the author is no longer a user."
         created:
           type: string
           format: date-time
