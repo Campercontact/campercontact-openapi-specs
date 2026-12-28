@@ -7061,8 +7061,11 @@ paths:
         Send only the fields to change, each with one evidence entry, and the version from get_location as
         expectedVersion. A field that is empty on the location is written. A field that already has another value is
         not written: it becomes a change request for a moderator, with the evidence in its remarks. A field equal to
-        the stored value changes nothing. On 409, get the location again and redo the edit. On 403 with code 15007,
-        skip the location.
+        the stored value changes nothing. An amenity counts as a field of its own (amenities.<type>): one the location
+        does not have is written, and so is one that only fills a price status stored as unknown or an ampere that is
+        not stored. One that would replace a stored free or paid price status or a stored ampere becomes a change
+        request as a whole, also when it fills an empty value at the same time. On 409, get the location again and
+        redo the edit. On 403 with code 15007, skip the location.
       parameters:
         - name: sitecode
           in: path
@@ -12470,8 +12473,9 @@ components:
           type: string
           enum: [written, changeRequested, unchanged]
           description: >-
-            written when the location had no value and the sent one was saved; changeRequested when the location had
-            another value and a change request was filed; unchanged when the sent value equals the stored one.
+            written when the location had no value and the sent one was saved, for an amenity also when it only
+            filled an unknown price status or a missing ampere; changeRequested when the location had another value
+            and a change request was filed; unchanged when the sent value equals the stored one.
         changeRequestId:
           type: string
           nullable: true
