@@ -7073,8 +7073,10 @@ paths:
         not stored. One that would replace a stored free or paid price status or a stored ampere becomes a change
         request as a whole, also when it fills an empty value at the same time. A terrain or surroundings value is also
         a field of its own (terrain.<code>, surroundings.<code>): one the location does not have is added to its list
-        and written, one it has changes nothing, and none is ever removed, so these never become a change request. On
-        409, get the location again and redo the edit. On 403 with code 15007, skip the location.
+        and written, one it has changes nothing, and none is ever removed, so these never become a change request. With
+        isOverwriteAllowed true, a field that already has another value is written over it instead of becoming a change
+        request; pricePeriods is the exception and still becomes a change request when the location already has other
+        price periods. On 409, get the location again and redo the edit. On 403 with code 15007, skip the location.
       parameters:
         - name: sitecode
           in: path
@@ -12292,7 +12294,8 @@ components:
           enum: [unknown, unlimited, 5m, 6m, 7m, 8m, 9m, 10m, 11m, 12m]
           description: >-
             unknown when no length is stored (an edit is then written) or when the stored length is not one of the
-            listed values (an edit then becomes a change request).
+            listed values (an edit then becomes a change request, or is written over the stored value when it sends
+            isOverwriteAllowed true).
         maxCapacity:
           type: integer
           nullable: true
@@ -12302,7 +12305,8 @@ components:
           enum: [unknown, forbidden, unlimited, 12h, 17h, 1d, 2d, 3d, 4d, 5d, 6d, 7d]
           description: >-
             unknown when no stay is stored (an edit is then written) or when the stored hours are not one of the
-            listed values (an edit then becomes a change request).
+            listed values (an edit then becomes a change request, or is written over the stored value when it sends
+            isOverwriteAllowed true).
         photoCounts:
           $ref: "#/components/schemas/AgentLocationPhotoCounts"
         pendingChangeRequests:
@@ -12446,6 +12450,16 @@ components:
         expectedVersion:
           type: string
           description: The version get_location returned.
+        isOverwriteAllowed:
+          type: boolean
+          default: false
+          description: >-
+            Send true only for values the run has verified. A field sent whose stored value differs is then written
+            over the stored value (status written) instead of becoming a change request. pricePeriods is never
+            overwritten: stored price periods that differ become a change request with or without this flag. That
+            exception covers pricePeriods only: an amenity's price status (free or paid) and ampere are written over
+            the stored ones like any other field. False when not sent. revert_run treats an overwritten value like any other written field: it puts the old
+            value back while the field still holds what the run wrote, and skips it for the reasons it reports.
         contact:
           $ref: "#/components/schemas/AgentEditContact"
         pricePeriods:
@@ -12625,11 +12639,12 @@ components:
           type: string
           enum: [written, changeRequested, unchanged]
           description: >-
-            written when the location had no value and the sent one was saved, for an amenity also when it only filled
-            an unknown price status or a missing ampere, or when the location did not have the terrain or surroundings
-            value and it was added; changeRequested when the location had another value and a change request was filed;
-            unchanged when the sent value equals the stored one, or the location already has the terrain or surroundings
-            value.
+            written when the sent value was saved: the location had no value (for an amenity also when it only filled an
+            unknown price status or a missing ampere), it did not have the terrain or surroundings value and it was
+            added, or it had another value and the request sent isOverwriteAllowed true for a field other than
+            pricePeriods; changeRequested when the location had another value and a change request was filed, which is
+            every such field without isOverwriteAllowed and pricePeriods also with it; unchanged when the sent value
+            equals the stored one, or the location already has the terrain or surroundings value.
         changeRequestId:
           type: string
           nullable: true
