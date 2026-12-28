@@ -7021,7 +7021,11 @@ paths:
       description: >-
         GET /v1/agent/locations/{sitecode}. Agent gateway only; AgentCore exposes it as the MCP tool get_location. Returns the location's contact details, price periods, amenities, max camper length, capacity, max stay, status, type and subscription, how many host photo slots are left, its version
         and whether the agent must leave it alone (handsOff). Send version as expectedVersion when editing. Skip the
-        location when handsOff.isBlocked is true.
+        location when handsOff.isBlocked is true. pendingChangeRequests lists the change requests that wait for a
+        moderator. Do not send a field that already has one: edit_location does not look at pending change requests,
+        so it writes the field when it is empty and files another change request when it holds another value.
+        lastHumanEditAt is when a person last changed the location, so a run can leave a location alone that someone
+        just touched; how recent that is, is up to the run.
       parameters:
         - name: sitecode
           in: path
@@ -12219,7 +12223,7 @@ components:
         - "distanceMeters"
     RetrieveAgentLocationResponse:
       type: object
-      required: [siteCode, sitecode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours, photoCounts]
+      required: [siteCode, sitecode, id, version, handsOff, type, subscriptionType, isBookable, isClaimed, terrain, contact, currency, pricePeriods, amenities, maxCamperLengthMeters, maxStayHours, photoCounts, pendingChangeRequests]
       properties:
         siteCode:
           type: string
@@ -12289,6 +12293,49 @@ components:
             listed values (an edit then becomes a change request).
         photoCounts:
           $ref: "#/components/schemas/AgentLocationPhotoCounts"
+        pendingChangeRequests:
+          type: array
+          description: >-
+            The change requests on the location that wait for a moderator, oldest first. Empty when there are none;
+            approved and rejected ones are not listed.
+          items:
+            $ref: "#/components/schemas/AgentPendingChangeRequest"
+        lastHumanEditAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            When a person last changed the location: the newest row of its edit history that was not written by
+            mcp_agent or System. A change request counts from the moment a moderator approves it, whoever proposed it
+            and whatever it proposes, a possibly-closed flag included: the approval saves the location again.
+            Writes recorded as System, such as imports and the partner API, do not count. Null when the edit history
+            holds no change by a person.
+    AgentPendingChangeRequest:
+      type: object
+      required: [id, createdAt, isFromAgent]
+      properties:
+        id:
+          type: string
+          description: >-
+            The change request id. For a proposal or flag the agent filed, the changeRequestId that edit_location or
+            flag_possibly_closed returned. The remark that carries the evidence of the agent's proposals has an id of
+            its own, which no tool returned.
+        field:
+          type: string
+          nullable: true
+          description: >-
+            The field the change request proposes, named as in edit_location: contact.email, contact.phone,
+            contact.website, pricePeriods, maxCamperLengthMeters, maxCapacity, maxStayHours, or amenities.<type> for an
+            amenity, such as amenities.water; possiblyClosed for a flag filed by flag_possibly_closed. Null for any
+            other proposal, such as the name or a terrain or surroundings value, for a remark, such as the one that
+            carries the evidence of the agent's own proposals, and for an amenity proposal that cannot be read.
+        createdAt:
+          type: string
+          format: date-time
+          description: When the change request was filed.
+        isFromAgent:
+          type: boolean
+          description: True when mcp_agent filed it, in this run or an earlier one; false when a user did.
     AgentLocationPhotoCounts:
       type: object
       required: [hostCount, hostLimit, hostSlotsLeft, communityCount]
